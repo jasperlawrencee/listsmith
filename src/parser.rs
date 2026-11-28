@@ -197,7 +197,7 @@ fn parse_card_line(line: &str, category: &CardCategory) -> Result<(Card, u32), S
 ///
 /// PTCGL writes basics as `Basic {R} Energy`; other sources use
 /// `Basic Fire Energy` or just `Fire Energy`.
-fn is_basic_energy_name(name: &str) -> bool {
+pub(crate) fn is_basic_energy_name(name: &str) -> bool {
     const TYPES: [&str; 9] = [
         "Grass", "Fire", "Water", "Lightning", "Psychic", "Fighting", "Darkness", "Metal", "Fairy",
     ];

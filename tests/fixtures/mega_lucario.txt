@@ -1,0 +1,26 @@
+Pokémon: 17
+4 Riolu MEG 76
+3 Mega Lucario ex MEG 77
+3 Makuhita MEG 72
+2 Hariyama MEG 73
+2 Lunatone MEG 74
+2 Solrock MEG 75
+1 Fezandipiti ex SFA 38
+
+Trainer: 31
+4 Lillie's Determination MEG 119
+3 Boss's Orders MEG 114
+2 Hilda WHT 84
+1 Judge POR 76
+4 Ultra Ball MEG 131
+4 Fighting Gong MEG 116
+4 Premium Power Pro MEG 124
+3 Poké Pad POR 81
+2 Night Stretcher SFA 61
+3 Switch MEG 130
+1 Prime Catcher TEF 157
+
+Energy: 12
+12 Basic {F} Energy MEE 6
+
+Total Cards: 60

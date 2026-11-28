@@ -5,7 +5,8 @@
   "scripts": {
     "tauri": "tauri",
     "dev": "tauri dev",
-    "build": "tauri build"
+    "build": "tauri build",
+    "update-cards": "node tools/update-card-data.mjs"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2"

@@ -11,7 +11,7 @@ use tauri::{Manager, State};
 
 use deck_reveal::{
     Deck, DeckDiff, DeckLibrary, DeckParser, DiffMode, LineError, ParseError, PokemonTcg,
-    PtcglParser, TcgRules,
+    PtcglParser, RuleIssue, TcgRules,
 };
 
 /// Result of checking one decklist as the user types.
@@ -23,8 +23,8 @@ struct DeckReport {
     line_errors: Vec<LineError>,
     /// Any other parse problem (e.g. "decklist contains no cards").
     error: Option<String>,
-    /// Rule violations (only checked when the deck parsed).
-    validation: Vec<String>,
+    /// Rule problems (errors and warnings), only checked when the deck parsed.
+    validation: Vec<RuleIssue>,
     total_cards: u32,
 }
 
@@ -57,7 +57,7 @@ fn msg(err: impl std::fmt::Display) -> String {
 fn analyze_deck(text: &str, name: &str) -> DeckReport {
     match PtcglParser.parse_str(text, name) {
         Ok(deck) => {
-            let validation = PokemonTcg.validate_deck(&deck).err().unwrap_or_default();
+            let validation = PokemonTcg::standard().validate_deck(&deck);
             DeckReport {
                 total_cards: deck.total_cards(),
                 deck: Some(deck),
@@ -131,6 +131,24 @@ fn library_dir(library: State<'_, DeckLibrary>) -> String {
     library.dir().display().to_string()
 }
 
+#[derive(Serialize)]
+struct RulesInfo {
+    format: String,
+    card_data_date: String,
+    card_data_source: String,
+}
+
+/// Which format decks are checked against, and how fresh the card data is.
+#[tauri::command]
+fn rules_info() -> RulesInfo {
+    let rules = PokemonTcg::standard();
+    RulesInfo {
+        format: rules.format_name().to_string(),
+        card_data_date: rules.card_data().generated.clone(),
+        card_data_source: rules.card_data().source.clone(),
+    }
+}
+
 fn main() {
     tauri::Builder::default()
         .setup(|app| {
@@ -149,6 +167,7 @@ fn main() {
             load_deck,
             delete_deck,
             library_dir,
+            rules_info,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Deck Reveal");

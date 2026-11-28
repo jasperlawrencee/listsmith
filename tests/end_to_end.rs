@@ -6,8 +6,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use deck_reveal::{
-    Card, CardCategory, Deck, DeckDiff, DeckLibrary, DeckParser, DiffMode, PokemonTcg, PtcglParser,
-    TcgRules,
+    Card, CardCategory, CardDatabase, Date, Deck, DeckDiff, DeckLibrary, DeckParser, DiffMode,
+    PokemonTcg, PtcglParser, STANDARD_2026, Severity, TcgRules, is_legal,
 };
 
 fn fixture(name: &str) -> PathBuf {
@@ -48,10 +48,41 @@ fn parses_real_lists_from_files() {
     assert!(!jet.is_basic_energy);
 }
 
+/// Checks against the current Standard format with the bundled card data.
+/// The date is pinned so the test doesn't change as new sets come out.
+fn standard() -> PokemonTcg<'static> {
+    PokemonTcg::new(CardDatabase::bundled(), &STANDARD_2026, Date::parse("2026-11-28").unwrap())
+}
+
 #[test]
-fn real_lists_are_legal() {
-    for name in ["charizard_pidgeot.txt", "charizard_bibarel.txt"] {
-        assert_eq!(PokemonTcg.validate_deck(&load(name)), Ok(()), "{} should be legal", name);
+fn current_standard_list_is_legal() {
+    let issues = standard().validate_deck(&load("mega_lucario.txt"));
+    assert!(issues.is_empty(), "unexpected issues: {:#?}", issues);
+}
+
+#[test]
+fn pre_rotation_list_is_flagged_card_by_card() {
+    // A 2025 list: built around regulation-mark G cards that rotated on 2026-04-10.
+    let issues = standard().validate_deck(&load("charizard_pidgeot.txt"));
+    assert!(!is_legal(&issues));
+    let flagged: Vec<&str> = issues
+        .iter()
+        .filter(|i| i.severity == Severity::Error)
+        .map(|i| i.message.split(" (").next().unwrap())
+        .collect();
+
+    // Every card is in the card data, including the Sword & Shield ones.
+    let notes: Vec<_> = issues.iter().filter(|i| i.severity == Severity::Warning).collect();
+    assert!(notes.is_empty(), "unexpected warnings: {:#?}", notes);
+
+    // Rotated with no legal reprint (G marks, and F marks from Sword & Shield).
+    for name in ["Charizard ex", "Iono", "Arven", "Nest Ball", "Counter Catcher", "Rotom V", "Lumineon V"] {
+        assert!(flagged.contains(&name), "{} should be flagged; got {:?}", name, flagged);
+    }
+    // Old printings that stay legal through a Mega Evolution-era reprint,
+    // H-mark cards, and Basic Energy.
+    for name in ["Ultra Ball", "Rare Candy", "Boss's Orders", "Buddy-Buddy Poffin", "Basic {R} Energy"] {
+        assert!(!flagged.contains(&name), "{} should be legal; got {:?}", name, flagged);
     }
 }
 
@@ -125,7 +156,8 @@ fn library_round_trip_then_export() {
     let diff = DeckDiff::compare(&original, &reloaded, DiffMode::ExactPrinting);
     assert!(diff.cut.is_empty() && diff.added.is_empty());
     assert_eq!(reloaded.export_ptcgl(), fixture_text("charizard_bibarel.txt"));
-    assert_eq!(PokemonTcg.validate_deck(&reloaded), Ok(()));
+    // Saving must not change how the deck is judged (categories, energy flags...).
+    assert_eq!(standard().validate_deck(&reloaded), standard().validate_deck(&original));
 
     fs::remove_dir_all(dir).ok();
 }

@@ -204,16 +204,28 @@ function renderStatus(side) {
     return;
   }
 
-  const ok = report.validation.length === 0;
+  const errors = report.validation.filter((v) => v.severity === "Error");
+  const warnings = report.validation.filter((v) => v.severity === "Warning");
+  const format = state.format || "Standard";
+
+  let verdict;
+  if (errors.length) {
+    verdict = el("span", { class: "status-err" }, `✗ Not legal in ${format} · ${plural(errors.length, "problem")}`);
+  } else {
+    verdict = el("span", { class: "status-ok" }, `✓ Legal in ${format}`);
+  }
   panel.status.append(
     el("div", { class: "status-line" },
       el("span", { class: "pill" }, `${report.total_cards} cards`),
-      ok
-        ? el("span", { class: "status-ok" }, "✓ Passes deck rules")
-        : el("span", { class: "status-warn" }, `${plural(report.validation.length, "rule issue")}`)),
+      verdict,
+      warnings.length ? el("span", { class: "status-warn" }, `· ${plural(warnings.length, "note")}`) : null),
   );
-  if (!ok) {
-    panel.status.append(el("ul", { class: "issue-list" }, report.validation.map((v) => el("li", {}, v))));
+  if (report.validation.length) {
+    panel.status.append(
+      el("ul", { class: "issue-list" },
+        errors.map((v) => el("li", { class: "issue-error" }, v.message)),
+        warnings.map((v) => el("li", { class: "issue-warning" }, v.message))),
+    );
   }
 }
 
@@ -410,6 +422,16 @@ async function loadInto(side, name) {
 // ---------- start ----------
 
 async function init() {
+  try {
+    const info = await invoke("rules_info");
+    state.format = info.format;
+    const badge = $("#rules-info");
+    badge.textContent = `${info.format} · card data ${info.card_data_date}`;
+    badge.title = `Checked against ${info.format} (regulation marks H and later).\nCard data from ${info.card_data_source}, downloaded ${info.card_data_date}.`;
+  } catch {
+    // Older backend or no card data: statuses fall back to "Standard".
+  }
+
   const draft = loadDraft();
   buildPanels(draft);
 

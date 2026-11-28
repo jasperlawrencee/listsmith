@@ -1,7 +1,8 @@
 //! Thin terminal harness for quick testing. All logic lives in the library (`src/lib.rs`).
 
 use deck_reveal::{
-    Card, Deck, DeckDiff, DeckLibrary, DeckParser, DiffMode, PokemonTcg, PtcglParser, TcgRules,
+    Card, Deck, DeckDiff, DeckLibrary, DeckParser, DiffMode, PokemonTcg, PtcglParser, Severity,
+    TcgRules,
 };
 
 /// Pretty-prints a comparison report to the terminal.
@@ -107,12 +108,24 @@ fn main() {
     let variant_deck = parse_or_exit(VARIANT_LIST, "Charizard / Pidgeot Turbo");
 
     // 2. Validate decks using our scalable TCG Rules trait
-    let rules = PokemonTcg;
-    println!("Running validation for {}...", rules.game_name());
-    if let Err(issues) = rules.validate_deck(&variant_deck) {
-        println!("Note on Variant Deck ({}):", variant_deck.name);
+    let rules = PokemonTcg::standard();
+    println!(
+        "Checking {} decks against {} (card data from {})...",
+        rules.game_name(),
+        rules.format_name(),
+        rules.card_data().generated
+    );
+    let issues = rules.validate_deck(&variant_deck);
+    if issues.is_empty() {
+        println!("Variant Deck ({}) is legal.\n", variant_deck.name);
+    } else {
+        println!("Variant Deck ({}):", variant_deck.name);
         for issue in issues {
-            println!("  * {}", issue);
+            let tag = match issue.severity {
+                Severity::Error => "error",
+                Severity::Warning => "warning",
+            };
+            println!("  [{}] {}", tag, issue.message);
         }
         println!();
     }
