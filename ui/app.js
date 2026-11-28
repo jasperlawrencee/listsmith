@@ -419,6 +419,7 @@ async function init() {
   setMode(draft.mode === "ExactPrinting" ? "ExactPrinting" : "Functional");
 
   invoke("library_dir").then((dir) => ($("#library-dir").textContent = dir)).catch(() => {});
+  window.__TAURI__.app.getVersion().then((v) => ($("#app-version").textContent = `Deck Reveal v${v}`)).catch(() => {});
   refreshLibrary();
 
   await Promise.all(Object.keys(SIDES).map(analyze));

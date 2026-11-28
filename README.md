@@ -37,4 +37,14 @@ cargo run                # terminal demo
 
 Running the app with plain `cargo run -p deck_reveal_app` leaves the UI blank, because the front-end files are only built into the app by the Tauri CLI. If you need to run it through cargo, add `--features tauri/custom-protocol`.
 
-Saved decks are stored as JSON in the app-data folder. On Windows that's `%APPDATA%\com.deckreveal.app\decks`. The folder is also shown at the bottom of the app's sidebar.
+Saved decks are stored as JSON in the app-data folder. On Windows that's `%APPDATA%\com.deckreveal.desktop\decks`. The folder is also shown at the bottom of the app's sidebar.
+
+## Releasing
+
+1. Bump `version` under `[workspace.package]` in the root `Cargo.toml`. It's the only place the version lives: both crates, the installers and the version shown in the app all read it.
+2. Run `npm run build`.
+3. The installers are written to `target/release/bundle/`:
+   - `nsis/Deck Reveal_<version>_x64-setup.exe` installs for the current user and doesn't need admin rights. This is the one to share.
+   - `msi/Deck Reveal_<version>_x64_en-US.msi` is for managed or company installs.
+
+The installers aren't code-signed, so Windows SmartScreen will show "Windows protected your PC" the first time someone runs one. Users can click **More info → Run anyway**. To get rid of the warning you need a code-signing certificate, configured under `bundle.windows` in `src-tauri/tauri.conf.json`.
