@@ -1,47 +1,109 @@
 # Deck_Reveals — Development Summary & Roadmap
 
+*Last updated: November 28, 2026*
+
 ## 1. Project Overview
-**deck_reveals** is a Rust-based Trading Card Game (TCG) deck comparison tool designed initially for the **Pokémon TCG** (specifically parsing *Pokémon TCG Live* exports), with an extensible, trait-driven architecture capable of supporting other TCGs (e.g., *Magic: The Gathering*, *Yu-Gi-Oh!*, *One Piece*) in the future.
+**deck_reveals** is a Trading Card Game (TCG) deck comparison app for the **Pokémon TCG**. It reads *Pokémon TCG Live* exports, checks decks against the current Standard format, and shows what to cut, add and keep between two lists. The core is a Rust library with a trait-driven design, so other TCGs (*Magic: The Gathering*, *Yu-Gi-Oh!*, *One Piece*) can be added later. A Tauri desktop app with a "smoke" theme sits on top of it.
+
+**Status:** every step of the original roadmap is done. The app builds into Windows installers, and all 69 tests pass with no clippy warnings.
 
 ---
 
-## 2. Current Implementation Status (`src/main.rs`)
-* **Core Data Models:**
-  * `CardCategory`: Enum distinguishing `Pokemon`, `Trainer`, `Energy`, and `Other(String)`.
-  * `Card`: Struct tracking `name`, `set_code`, `collector_number`, `category`, and `is_basic_energy`.
-  * `Deck`: Stores a deck's `name` and a `HashMap<Card, u32>` mapping specific card printings to their quantities.
-* **Extensible Traits:**
-  * `DeckParser`: Interface for parsing decklists from strings (`parse_str`) or `.txt` files (`parse_file`). Implemented via `PtcglParser` for official *Pokémon TCG Live* clipboard exports (`<Qty> <Name> <Set> <Number>`).
-  * `TcgRules`: Interface for game-specific deck validation. Implemented via `PokemonTcg` (checks for an exact 60-card count and enforces the 4-copy limit per card name, excluding Basic Energy).
-* **Exporter:**
-  * `Deck::export_ptcgl()`: Formats a `Deck` struct back into a valid *Pokémon TCG Live* clipboard string.
+## 2. Current Implementation
+
+### Library (`src/`)
+| Module | What it does |
+|---|---|
+| `card.rs` | `Card` (name, set code, collector number, category, Basic Energy flag) and `CardCategory` (`Pokemon`, `Trainer`, `Energy`, `Other(String)`). A card's identity (`Eq`/`Hash`) is **name + set + number** only. |
+| `deck.rs` | `Deck`: name plus an ordered map of `Card` → quantity (`IndexMap`), so the original list order is kept. |
+| `parser.rs` | `DeckParser` trait (`parse_str`, `parse_file`) and `PtcglParser` for Pokémon TCG Live exports. Section headers set the category, card names may contain spaces, and every bad line is reported with its line number. |
+| `export.rs` | `Deck::export_ptcgl()`: writes the deck back in Pokémon TCG Live format, in the original order. |
+| `diff.rs` | `DeckDiff::compare(base, variant, DiffMode)`. **Functional** mode groups by card name and reports *printing swaps*. **ExactPrinting** mode compares set and number, for pulling cards from a binder. |
+| `rules.rs` | `TcgRules` trait and `PokemonTcg`: Standard-format legality returned as errors and warnings (see §4). |
+| `carddb.rs` | `CardDatabase`: bundled card data (regulation mark, rarity, stage) looked up by printing or by name. |
+| `date.rs` | Small date type for the "legal from the second Friday after release" rule. |
+| `storage.rs` | Versioned JSON save/load, atomic writes, and `DeckLibrary` (a folder of saved decks). |
+
+### Desktop app (`src-tauri/`, `ui/`)
+- A Tauri 2 shell whose commands are thin wrappers over the library. The front end is plain HTML, CSS and JavaScript.
+- **Base and Variant panels:** paste or import `.txt`, with live parsing and legality checks. The checks show errors, notes, and the exact bad lines.
+- **Changes panel:** Cut, Add and Remaining columns plus Printing swaps, with a Functional / Exact printing switch.
+- **Saved decks sidebar:** load into either side, two-click delete and overwrite. "Copy as PTCGL" copies a deck to the clipboard.
+- **Top bar:** a badge shows the format being checked and the card-data date.
+- **Smoke theme:** charcoal and smoke-gray, with muted red, green and amber for Cut, Add and Swap.
+- Saved decks live in `%APPDATA%\com.deckreveal.desktop\decks`. Drafts and the selected mode persist between sessions.
+
+### Tooling
+- `npm run dev` / `npm run build`: run the app, or build the NSIS (per-user) and MSI installers.
+- `npm run update-cards`: refresh `data/cards.json` from TCGdex.
+- `cargo test --workspace`: 62 unit tests and 7 end-to-end tests on real 60-card fixtures. `cargo run` runs the terminal demo.
 
 ---
 
-## 3. Immediate Next Steps & Fixes Needed
+## 3. Roadmap Steps Completed
 
-### A. Restore / Implement `DeckDiff` (Missing in Latest Edit)
-In the latest update to `src/main.rs`, `main()` calls `DeckDiff::compare(&base_deck, &variant_deck)`, which needs to be defined. When re-implementing `DeckDiff`, ensure it supports **two comparison modes** (critical for IRL TCG players):
-1. **Functional / Playable Mode (Group by `Card.name`):**
-   * Treats different printings of the same card (e.g., `Charizard ex OBF 125` vs. `Charizard ex PAF 54`, or Regular Art vs. Full Art `Arven`) as **the same card**.
-   * Prevents false positives where a card is marked as "Cut" and "Added" simply because you swapped to a higher-rarity printing IRL.
-2. **Exact Printing / Binder Mode (Group by full `Card` struct):**
-   * Compares exact `set_code` and `collector_number` so you know which specific physical printings to pull from your binder.
+| Step | Commit | Summary |
+|---|---|---|
+| 1. Split into library + binary | `aaffdda` | All TCG logic moved into `src/lib.rs` modules. `main.rs` became a thin demo. |
+| 2. `CardCategory` | `aaffdda` | Added the category field. `Eq`/`Hash` written by hand so metadata can't split a printing into two map keys. |
+| 3. `PtcglParser` | `768c4d2` | Pokémon TCG Live parser with line-numbered errors and Basic vs Special Energy detection. |
+| 4. Exporter | `77e7864` | `export_ptcgl()` with round-trip (parse → export → parse) tests. |
+| 4b. Card order | `46d464d` | `IndexMap` keeps the pasted order through parsing, export and diffs. |
+| 5. Diff modes | `a154e4a` | Functional and ExactPrinting modes share one comparison routine. Printing swaps reported. |
+| 6. Persistence | `857a835` | serde for all models, JSON with a `format_version`, `DeckLibrary`. |
+| 7. Tests | `ab47a23` | Rules, deck and end-to-end tests with real 60-card fixtures. |
+| 9. GUI (Tauri) | `086cda1` | Desktop app with the smoke theme, verified by driving the real window. |
+| 10. Packaging | `f30a4f7` | Single workspace version, release profile (LTO, strip), NSIS + MSI installers. |
+| 8. Standard rules | `ddc7410` | Current-format legality using bundled TCGdex card data (see §4). |
 
-### B. Clean Up Duplicate `impl fmt::Display for Card`
-* Note that `src/main.rs` currently has two `impl fmt::Display for Card` blocks (one using `Name SET NUM` and another using `Name (SET NUM)`). Remove the duplicate block so the compiler does not throw a conflicting implementation error.
+Fixes from the original plan:
+- **Step 3A (restore `DeckDiff`):** done, including both comparison modes.
+- **Step 3B (duplicate `Display for Card`):** was already resolved in the committed code.
+- **Missing features:** `CardCategory`, the parser and the exporter were described in the earlier version of this document but were missing from the code. All three are now implemented.
 
 ---
 
-## 4. Architecture Roadmap for a Future GUI
-Since your end goal is a **GUI application** rather than a CLI tool, **do not spend time adding CLI argument parsers (like `clap`)**. Instead, separate your core logic from the presentation layer right now:
+## 4. Deck Rules (Standard 2026–27)
 
-1. **Split into a Library + Binary (`src/lib.rs` & `src/main.rs`):**
-   * Move `Card`, `Deck`, `DeckParser`, `PtcglParser`, `TcgRules`, `PokemonTcg`, and `DeckDiff` into `src/lib.rs`.
-   * Keep `src/main.rs` as a thin wrapper for quick terminal testing.
-2. **Choose a Rust GUI Framework Later:**
-   * Because all your deck-parsing and diffing logic lives cleanly in `src/lib.rs`, you can plug it directly into any Rust GUI framework later without rewriting your TCG logic:
-     * **Tauri** (Rust backend + HTML/CSS/JS or React/Svelte frontend — great for rich card images and layouts).
-     * **egui / iced** (100% pure Rust native desktop GUIs — lightweight and great for learning Rust).
-3. **Add `serde` for Persistence:**
-   * Derive `Serialize` and `Deserialize` on `Card`, `CardCategory`, and `Deck` so users can save their decks locally as `.json` files in the GUI.
+Sources:
+- Play! Pokémon TCG Tournament Handbook (revision of **September 1, 2026**)
+- 2026 Standard rotation announcement
+- the official banned card list
+
+| Rule | Result |
+|---|---|
+| Exactly 60 cards | Error |
+| At most 4 copies per English card name, across all printings (Basic Energy exempt) | Error |
+| At least 1 Basic Pokémon | Error |
+| At most 1 ACE SPEC card per deck | Error |
+| At most 1 Radiant Pokémon | Error |
+| Regulation mark **H, I, J** or later. Standard since April 10, 2026 (March 26 on Pokémon TCG Live). | Error |
+| Older printing legal if a reprint with the same name and text has a legal mark (Handbook §4.1.3) | Allowed |
+| Banned in Standard (currently **none**) | Error |
+| New set not yet tournament-legal (second Friday after US release) | Warning |
+| Printing not in the card data | Warning |
+
+- The season is defined once in `STANDARD_2026` in `src/rules.rs`. It holds the first legal mark and the ban list.
+- Card data covers Sword & Shield through Mega Evolution, about 8,800 printings, as of 2026-11-28.
+
+---
+
+## 5. Known Limitations
+- **Pokémon reprints:** these are matched by HP, stage, attacks and abilities, not the full card text. Trainer and Energy reprints are matched by name, as the Handbook allows for functionally identical text.
+- **Older cards:** cards from before Sword & Shield aren't in the card data. They're reported as "couldn't check" warnings, not errors.
+- **Prism Star:** the "1 per name" rule isn't checked. Those cards are Expanded-only and not in the data.
+- **Promo legality dates:** promos follow the separate monthly Promo Card Legality list, so no release-date warning is given for them.
+- **Expanded format:** not supported yet. It needs a ban list and older card data.
+- **Installers:** not code-signed, so Windows SmartScreen warns on first run.
+- **Card order on export:** follows the original list. Decks built in code export in insertion order.
+
+---
+
+## 6. Next Steps (optional)
+1. **Next rotation (expected April 2027):** update `STANDARD_2026` in `src/rules.rs` (first legal mark, name, ban list), then run `npm run update-cards`.
+2. **Keep card data fresh:** run `npm run update-cards` after each new set, then rebuild and release.
+3. **Expanded format:** add a second `StandardFormat`-style definition with the Expanded ban list, plus older series in the data.
+4. **CI / releases:** a GitHub Actions workflow (`tauri-action`) that runs the tests and builds installers on version tags.
+5. **Code signing** for the Windows installers.
+6. **Card images:** TCGdex provides image URLs, which could be shown in the diff view.
+7. **Other TCGs:** implement `DeckParser` and `TcgRules` for a second game.
