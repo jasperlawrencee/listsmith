@@ -1,6 +1,6 @@
 //! Thin terminal harness for quick testing. All logic lives in the library (`src/lib.rs`).
 
-use deck_reveal::{Card, CardCategory, Deck, DeckDiff, PokemonTcg, TcgRules};
+use deck_reveal::{Card, Deck, DeckDiff, DeckParser, PokemonTcg, PtcglParser, TcgRules};
 
 /// Pretty-prints a comparison report to the terminal.
 /// Presentation lives here (not in the library) so a GUI can render `DeckDiff` its own way.
@@ -28,41 +28,55 @@ fn print_section(title: &str, cards: &[(Card, u32)], sign: &str) {
     }
 }
 
+// Sample Pokémon TCG Live clipboard exports (simplified lists for the demo).
+const BASE_LIST: &str = "\
+Pokémon: 11
+3 Charizard ex OBF 125
+4 Charmander MEW 4
+2 Bidoof CRZ 111
+2 Bibarel BRS 121
+
+Trainer: 8
+4 Rare Candy SVI 191
+4 Iono PAL 185
+
+Energy: 8
+8 Basic {R} Energy SVE 2
+
+Total Cards: 27
+";
+
+const VARIANT_LIST: &str = "\
+Pokémon: 10
+3 Charizard ex OBF 125
+3 Charmander MEW 4
+2 Pidgey OBF 162
+2 Pidgeot ex OBF 164
+
+Trainer: 7
+4 Rare Candy SVI 191
+3 Iono PAL 185
+
+Energy: 6
+6 Basic {R} Energy SVE 2
+
+Total Cards: 23
+";
+
+/// Parses a decklist or exits with a readable error.
+fn parse_or_exit(list: &str, name: &str) -> Deck {
+    PtcglParser.parse_str(list, name).unwrap_or_else(|err| {
+        eprintln!("Failed to parse '{}': {}", name, err);
+        std::process::exit(1);
+    })
+}
+
 fn main() {
-    use CardCategory::{Energy, Pokemon, Trainer};
+    // 1. Parse both decks from Pokémon TCG Live clipboard exports
+    let base_deck = parse_or_exit(BASE_LIST, "Charizard / Bibarel (Standard)");
+    let variant_deck = parse_or_exit(VARIANT_LIST, "Charizard / Pidgeot Turbo");
 
-    // 1. Define some sample Pokémon cards
-    let charizard_ex = Card::new("Charizard ex", "OBF", "125", Pokemon, false);
-    let charmander = Card::new("Charmander", "MEW", "004", Pokemon, false);
-    let rare_candy = Card::new("Rare Candy", "SVI", "191", Trainer, false);
-    let pidgey = Card::new("Pidgey", "OBF", "162", Pokemon, false);
-    let pidgeot_ex = Card::new("Pidgeot ex", "OBF", "164", Pokemon, false);
-    let bibarel = Card::new("Bibarel", "BRS", "121", Pokemon, false);
-    let bidoof = Card::new("Bidoof", "CRZ", "111", Pokemon, false);
-    let iono = Card::new("Iono", "PAL", "185", Trainer, false);
-    let fire_energy = Card::new("Basic Fire Energy", "SVE", "002", Energy, true);
-
-    // 2. Build Base Deck: "Charizard / Bibarel" (Simplified list for demo)
-    let mut base_deck = Deck::new("Charizard / Bibarel (Standard)");
-    base_deck.add_card(charizard_ex.clone(), 3);
-    base_deck.add_card(charmander.clone(), 4);
-    base_deck.add_card(rare_candy.clone(), 4);
-    base_deck.add_card(bidoof.clone(), 2);
-    base_deck.add_card(bibarel.clone(), 2);
-    base_deck.add_card(iono.clone(), 4);
-    base_deck.add_card(fire_energy.clone(), 8);
-
-    // 3. Build Variant Deck: "Charizard / Pidgeot ex"
-    let mut variant_deck = Deck::new("Charizard / Pidgeot Turbo");
-    variant_deck.add_card(charizard_ex.clone(), 3); // Unchanged
-    variant_deck.add_card(charmander.clone(), 3); // Cut 1
-    variant_deck.add_card(rare_candy.clone(), 4); // Unchanged
-    variant_deck.add_card(pidgey.clone(), 2); // Added 2
-    variant_deck.add_card(pidgeot_ex.clone(), 2); // Added 2
-    variant_deck.add_card(iono.clone(), 3); // Cut 1
-    variant_deck.add_card(fire_energy.clone(), 6); // Cut 2
-
-    // 4. Validate decks using our scalable TCG Rules trait
+    // 2. Validate decks using our scalable TCG Rules trait
     let rules = PokemonTcg;
     println!("Running validation for {}...", rules.game_name());
     if let Err(issues) = rules.validate_deck(&variant_deck) {
@@ -73,7 +87,7 @@ fn main() {
         println!();
     }
 
-    // 5. Compare & Contrast!
+    // 3. Compare & Contrast!
     let diff = DeckDiff::compare(&base_deck, &variant_deck);
     print_report(&diff);
 }

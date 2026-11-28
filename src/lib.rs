@@ -6,9 +6,11 @@
 pub mod card;
 pub mod deck;
 pub mod diff;
+pub mod parser;
 pub mod rules;
 
 pub use card::{Card, CardCategory};
 pub use deck::Deck;
 pub use diff::DeckDiff;
+pub use parser::{DeckParser, LineError, ParseError, PtcglParser};
 pub use rules::{PokemonTcg, TcgRules};
