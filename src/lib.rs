@@ -12,6 +12,6 @@ pub mod rules;
 
 pub use card::{Card, CardCategory};
 pub use deck::Deck;
-pub use diff::DeckDiff;
+pub use diff::{DeckDiff, DiffMode, PrintingSwap};
 pub use parser::{DeckParser, LineError, ParseError, PtcglParser};
 pub use rules::{PokemonTcg, TcgRules};

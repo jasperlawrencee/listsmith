@@ -1,31 +1,58 @@
 //! Thin terminal harness for quick testing. All logic lives in the library (`src/lib.rs`).
 
-use deck_reveal::{Card, Deck, DeckDiff, DeckParser, PokemonTcg, PtcglParser, TcgRules};
+use deck_reveal::{Card, Deck, DeckDiff, DeckParser, DiffMode, PokemonTcg, PtcglParser, TcgRules};
 
 /// Pretty-prints a comparison report to the terminal.
 /// Presentation lives here (not in the library) so a GUI can render `DeckDiff` its own way.
 fn print_report(diff: &DeckDiff) {
+    let mode = match diff.mode {
+        DiffMode::Functional => "Functional (printings merged)",
+        DiffMode::ExactPrinting => "Exact Printing (binder)",
+    };
+    // In functional mode the printing isn't meaningful, so show names only.
+    let show_printing = diff.mode == DiffMode::ExactPrinting;
+
     println!("====================================================");
     println!(" DECK_REVEALS XD | Comparison Report");
     println!(" Base:    {}", diff.base_name);
     println!(" Variant: {}", diff.variant_name);
+    println!(" Mode:    {}", mode);
     println!("====================================================\n");
 
-    print_section("[-] CARDS TO CUT (Should Go):", &diff.cut, "-");
-    print_section("\n[+] CARDS TO ADD (Come In):", &diff.added, "+");
-    print_section("\n[=] CARDS REMAINING (Core Engine):", &diff.remaining, " ");
+    print_section("[-] CARDS TO CUT (Should Go):", &diff.cut, "-", show_printing);
+    print_section("\n[+] CARDS TO ADD (Come In):", &diff.added, "+", show_printing);
+    print_section("\n[=] CARDS REMAINING (Core Engine):", &diff.remaining, " ", show_printing);
+
+    if !diff.printing_swaps.is_empty() {
+        println!("\n[~] PRINTING SWAPS (Same Card, Different Print):");
+        for swap in &diff.printing_swaps {
+            println!("    {}: {} -> {}", swap.name, printings(&swap.from), printings(&swap.to));
+        }
+    }
 
     println!("\n====================================================");
 }
 
-fn print_section(title: &str, cards: &[(Card, u32)], sign: &str) {
+fn print_section(title: &str, cards: &[(Card, u32)], sign: &str, show_printing: bool) {
     println!("{}", title);
     if cards.is_empty() {
         println!("    None");
     }
     for (card, qty) in cards {
-        println!("    {}{}x {}", sign, qty, card);
+        if show_printing {
+            println!("    {}{}x {}", sign, qty, card);
+        } else {
+            println!("    {}{}x {}", sign, qty, card.name);
+        }
     }
+}
+
+/// "1x OBF 125, 2x PAF 54"
+fn printings(list: &[(Card, u32)]) -> String {
+    list.iter()
+        .map(|(c, q)| format!("{}x {} {}", q, c.set_code, c.collector_number))
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 // Sample Pokémon TCG Live clipboard exports (simplified lists for the demo).
@@ -48,7 +75,8 @@ Total Cards: 27
 
 const VARIANT_LIST: &str = "\
 Pokémon: 10
-3 Charizard ex OBF 125
+2 Charizard ex OBF 125
+1 Charizard ex PAF 54
 3 Charmander MEW 4
 2 Pidgey OBF 162
 2 Pidgeot ex OBF 164
@@ -87,11 +115,14 @@ fn main() {
         println!();
     }
 
-    // 3. Compare & Contrast!
-    let diff = DeckDiff::compare(&base_deck, &variant_deck);
-    print_report(&diff);
+    // 3. Compare & Contrast, in both modes
+    for mode in [DiffMode::Functional, DiffMode::ExactPrinting] {
+        let diff = DeckDiff::compare(&base_deck, &variant_deck, mode);
+        print_report(&diff);
+        println!();
+    }
 
     // 4. Export the variant back to PTCGL format, ready to paste into the game
-    println!("\nVariant as PTCGL export:\n");
+    println!("Variant as PTCGL export:\n");
     print!("{}", variant_deck.export_ptcgl());
 }
