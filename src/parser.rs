@@ -10,9 +10,10 @@ use std::path::Path;
 
 use crate::card::{Card, CardCategory};
 use crate::deck::Deck;
+use serde::Serialize;
 
 /// One line of a decklist that could not be understood.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct LineError {
     /// 1-based line number, so a GUI can point straight at it.
     pub line: usize,

@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Deck Reveal</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true">
+        <rect x="5" y="6" width="14" height="20" rx="2.5" transform="rotate(-10 12 16)" fill="#4a4d53"/>
+        <rect x="12" y="5" width="14" height="20" rx="2.5" transform="rotate(8 19 15)" fill="#c9ccd1"/>
+      </svg>
+      <span>Deck Reveal</span>
+    </div>
+
+    <div class="mode" role="group" aria-label="Comparison mode">
+      <button type="button" class="mode-btn" data-mode="Functional" aria-pressed="true"
+              title="Different printings of the same card count as the same card">Functional</button>
+      <button type="button" class="mode-btn" data-mode="ExactPrinting" aria-pressed="false"
+              title="Compare exact set and collector number — what to pull from your binder">Exact printing</button>
+    </div>
+  </header>
+
+  <div class="layout">
+    <aside class="library" aria-label="Saved decks">
+      <div class="library-head">
+        <h2>Saved decks</h2>
+      </div>
+      <ul id="library-list" class="library-list"></ul>
+      <p id="library-empty" class="muted small" hidden>No saved decks yet. Use <b>Save</b> on a deck to keep it here.</p>
+      <p id="library-broken" class="warn small" hidden></p>
+      <p id="library-dir" class="faint tiny" title="Where saved decks are stored"></p>
+    </aside>
+
+    <main class="workspace">
+      <section class="decks">
+        <!-- Filled from the template below: one panel per side. -->
+      </section>
+
+      <section class="results" aria-live="polite">
+        <div class="results-head">
+          <h2>Changes</h2>
+          <div id="summary" class="summary"></div>
+        </div>
+        <div id="results-empty" class="results-empty muted">Paste two decklists to see what changes.</div>
+        <div id="results-body" class="results-body" hidden>
+          <div class="columns">
+            <div class="col col-cut">
+              <h3><span class="dot"></span>Cut <span class="count" id="count-cut"></span></h3>
+              <ul id="list-cut" class="card-list"></ul>
+            </div>
+            <div class="col col-add">
+              <h3><span class="dot"></span>Add <span class="count" id="count-add"></span></h3>
+              <ul id="list-add" class="card-list"></ul>
+            </div>
+            <div class="col col-keep">
+              <h3><span class="dot"></span>Remaining <span class="count" id="count-keep"></span></h3>
+              <ul id="list-keep" class="card-list"></ul>
+            </div>
+          </div>
+          <div id="swaps" class="swaps" hidden>
+            <h3><span class="dot"></span>Printing swaps <span class="muted small">same card, different print</span></h3>
+            <ul id="list-swaps" class="swap-list"></ul>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <template id="deck-panel">
+    <article class="deck">
+      <div class="deck-head">
+        <span class="role"></span>
+        <input class="deck-name" type="text" spellcheck="false" aria-label="Deck name">
+      </div>
+      <textarea class="deck-text" spellcheck="false"
+                placeholder="Paste a Pokémon TCG Live export…&#10;&#10;Pokémon: 12&#10;3 Charizard ex OBF 125&#10;…"></textarea>
+      <div class="deck-status"></div>
+      <div class="deck-actions">
+        <label class="btn ghost">
+          Import .txt
+          <input class="deck-file" type="file" accept=".txt,text/plain" hidden>
+        </label>
+        <button type="button" class="btn ghost act-copy">Copy as PTCGL</button>
+        <button type="button" class="btn act-save">Save</button>
+      </div>
+    </article>
+  </template>
+
+  <div id="toast" class="toast" role="status" hidden></div>
+
+  <script src="app.js"></script>
+</body>
+</html>

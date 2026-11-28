@@ -1,0 +1,427 @@
+// Deck Reveal UI. All deck logic runs in Rust (the `deck_reveal` library);
+// this file only collects input, calls the Tauri commands and renders results.
+"use strict";
+
+const { invoke } = window.__TAURI__.core;
+
+const DRAFT_KEY = "deck-reveal:draft";
+const SIDES = {
+  base:    { label: "Base",    defaultName: "Base deck" },
+  variant: { label: "Variant", defaultName: "Variant deck" },
+};
+
+const state = {
+  mode: "Functional",
+  library: [],                       // [{ name, total_cards }]
+  panels: {},                        // side -> { root, name, text, status, ... }
+  reports: { base: null, variant: null },
+};
+
+// ---------- small helpers ----------
+
+const $ = (sel, root = document) => root.querySelector(sel);
+
+/** Creates an element; children may be strings (inserted as text, never HTML). */
+function el(tag, attrs = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [key, value] of Object.entries(attrs)) {
+    if (key === "class") node.className = value;
+    else if (key.startsWith("on")) node.addEventListener(key.slice(2), value);
+    else node.setAttribute(key, value);
+  }
+  for (const child of children.flat()) {
+    if (child == null || child === false) continue;
+    node.append(child instanceof Node ? child : document.createTextNode(String(child)));
+  }
+  return node;
+}
+
+function debounce(fn, ms) {
+  let timer;
+  return (...args) => {
+    clearTimeout(timer);
+    timer = setTimeout(() => fn(...args), ms);
+  };
+}
+
+let toastTimer;
+function toast(message, isError = false) {
+  const node = $("#toast");
+  node.textContent = message;
+  node.classList.toggle("error", isError);
+  node.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => (node.hidden = true), isError ? 4000 : 1800);
+}
+
+/**
+ * Two-step confirm without native dialogs: the first click arms the button
+ * (relabels it), a second click within 3 seconds runs `action`.
+ */
+function armOrRun(button, armedLabel, action) {
+  if (button.dataset.armed === "1") {
+    clearTimeout(button._disarm);
+    button.dataset.armed = "";
+    button.textContent = button.dataset.label;
+    button.classList.remove("confirm");
+    action();
+    return;
+  }
+  button.dataset.label = button.textContent;
+  button.dataset.armed = "1";
+  button.textContent = armedLabel;
+  button.classList.add("confirm");
+  button._disarm = setTimeout(() => {
+    button.dataset.armed = "";
+    button.textContent = button.dataset.label;
+    button.classList.remove("confirm");
+  }, 3000);
+}
+
+const sum = (list) => list.reduce((total, [, qty]) => total + qty, 0);
+const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+
+// ---------- drafts (keep what the user typed between sessions) ----------
+
+function loadDraft() {
+  try {
+    return JSON.parse(localStorage.getItem(DRAFT_KEY)) || {};
+  } catch {
+    return {};
+  }
+}
+
+const saveDraft = debounce(() => {
+  const draft = { mode: state.mode };
+  for (const side of Object.keys(SIDES)) {
+    const p = state.panels[side];
+    draft[side] = { name: p.name.value, text: p.text.value };
+  }
+  localStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
+}, 300);
+
+// ---------- deck panels ----------
+
+function buildPanels(draft) {
+  const container = $(".decks");
+  const template = $("#deck-panel");
+
+  for (const [side, info] of Object.entries(SIDES)) {
+    const root = template.content.firstElementChild.cloneNode(true);
+    root.dataset.side = side;
+    container.append(root);
+
+    const panel = {
+      root,
+      name: $(".deck-name", root),
+      text: $(".deck-text", root),
+      status: $(".deck-status", root),
+      file: $(".deck-file", root),
+      copy: $(".act-copy", root),
+      save: $(".act-save", root),
+    };
+    state.panels[side] = panel;
+
+    $(".role", root).textContent = info.label;
+    panel.name.value = draft[side]?.name || info.defaultName;
+    panel.text.value = draft[side]?.text || "";
+
+    const reanalyze = debounce(() => analyze(side), 200);
+    panel.text.addEventListener("input", () => { reanalyze(); saveDraft(); });
+    panel.name.addEventListener("input", () => { reanalyze(); saveDraft(); });
+
+    panel.file.addEventListener("change", async () => {
+      const file = panel.file.files[0];
+      panel.file.value = "";
+      if (!file) return;
+      panel.text.value = await file.text();
+      panel.name.value = file.name.replace(/\.[^.]+$/, "");
+      saveDraft();
+      analyze(side);
+    });
+
+    panel.copy.addEventListener("click", () => copyDeck(side));
+    panel.save.addEventListener("click", () => saveDeck(side));
+  }
+}
+
+function deckName(side) {
+  return state.panels[side].name.value.trim() || SIDES[side].defaultName;
+}
+
+async function analyze(side) {
+  const panel = state.panels[side];
+  const text = panel.text.value;
+
+  if (!text.trim()) {
+    state.reports[side] = null;
+    renderStatus(side);
+    compare();
+    return;
+  }
+
+  try {
+    state.reports[side] = await invoke("analyze_deck", { text, name: deckName(side) });
+  } catch (err) {
+    state.reports[side] = { deck: null, line_errors: [], error: String(err), validation: [], total_cards: 0 };
+  }
+  renderStatus(side);
+  compare();
+}
+
+function renderStatus(side) {
+  const panel = state.panels[side];
+  const report = state.reports[side];
+  panel.status.replaceChildren();
+  panel.text.classList.remove("has-error");
+
+  const hasDeck = Boolean(report?.deck);
+  panel.copy.disabled = !hasDeck;
+  panel.save.disabled = !hasDeck;
+
+  if (!report) {
+    panel.status.append(el("div", { class: "faint" }, "Paste a decklist or import a .txt file."));
+    return;
+  }
+
+  if (report.line_errors.length) {
+    panel.text.classList.add("has-error");
+    const shown = report.line_errors.slice(0, 5);
+    const more = report.line_errors.length - shown.length;
+    panel.status.append(
+      el("div", { class: "status-line status-err" },
+        `Couldn't read ${plural(report.line_errors.length, "line")}:`),
+      el("ul", { class: "issue-list" },
+        shown.map((e) => el("li", {}, `Line ${e.line}: ${e.reason} `, el("code", {}, e.content))),
+        more > 0 ? el("li", {}, `…and ${more} more`) : null),
+    );
+    return;
+  }
+
+  if (report.error) {
+    panel.text.classList.add("has-error");
+    panel.status.append(el("div", { class: "status-line status-err" }, report.error));
+    return;
+  }
+
+  const ok = report.validation.length === 0;
+  panel.status.append(
+    el("div", { class: "status-line" },
+      el("span", { class: "pill" }, `${report.total_cards} cards`),
+      ok
+        ? el("span", { class: "status-ok" }, "✓ Passes deck rules")
+        : el("span", { class: "status-warn" }, `${plural(report.validation.length, "rule issue")}`)),
+  );
+  if (!ok) {
+    panel.status.append(el("ul", { class: "issue-list" }, report.validation.map((v) => el("li", {}, v))));
+  }
+}
+
+async function copyDeck(side) {
+  const deck = state.reports[side]?.deck;
+  if (!deck) return;
+  try {
+    const text = await invoke("export_ptcgl", { deck });
+    await navigator.clipboard.writeText(text);
+    toast("Copied — paste it into Pokémon TCG Live");
+  } catch (err) {
+    toast(`Couldn't copy: ${err}`, true);
+  }
+}
+
+async function saveDeck(side) {
+  const deck = state.reports[side]?.deck;
+  if (!deck) return;
+  const button = state.panels[side].save;
+  const exists = state.library.some((d) => d.name === deck.name);
+
+  const run = async () => {
+    try {
+      await invoke("save_deck", { deck });
+      toast(`Saved “${deck.name}”`);
+      refreshLibrary();
+    } catch (err) {
+      toast(`Couldn't save: ${err}`, true);
+    }
+  };
+
+  if (exists) armOrRun(button, "Overwrite?", run);
+  else run();
+}
+
+// ---------- comparison ----------
+
+function setMode(mode) {
+  state.mode = mode;
+  for (const btn of document.querySelectorAll(".mode-btn")) {
+    btn.setAttribute("aria-pressed", String(btn.dataset.mode === mode));
+  }
+  saveDraft();
+  compare();
+}
+
+let compareSeq = 0;
+async function compare() {
+  const base = state.reports.base?.deck;
+  const variant = state.reports.variant?.deck;
+  const seq = ++compareSeq;
+
+  if (!base || !variant) {
+    renderEmpty(base, variant);
+    return;
+  }
+
+  try {
+    const diff = await invoke("compare_decks", { base, variant, mode: state.mode });
+    if (seq === compareSeq) renderDiff(diff); // ignore out-of-date replies
+  } catch (err) {
+    toast(`Comparison failed: ${err}`, true);
+  }
+}
+
+function renderEmpty(base, variant) {
+  $("#results-body").hidden = true;
+  $("#summary").replaceChildren();
+  const empty = $("#results-empty");
+  empty.hidden = false;
+
+  const pending = [];
+  if (!base) pending.push(state.reports.base ? "fix the Base deck" : "add a Base deck");
+  if (!variant) pending.push(state.reports.variant ? "fix the Variant deck" : "add a Variant deck");
+  empty.textContent = pending.length === 2 && !state.reports.base && !state.reports.variant
+    ? "Paste two decklists to see what changes."
+    : `To compare, ${pending.join(" and ")}.`;
+}
+
+function cardRow(card, qty, sign, showPrinting) {
+  return el("li", { class: "card-row" },
+    el("span", { class: "qty" }, `${sign}${qty}`),
+    el("span", { class: "card-name", title: `${card.name} ${card.set_code} ${card.collector_number}` },
+      card.name,
+      showPrinting ? el("span", { class: "print" }, `${card.set_code} ${card.collector_number}`) : null));
+}
+
+function fillList(id, entries, sign, showPrinting) {
+  const list = $(id);
+  list.replaceChildren(
+    ...(entries.length
+      ? entries.map(([card, qty]) => cardRow(card, qty, sign, showPrinting))
+      : [el("li", { class: "none" }, "None")]),
+  );
+}
+
+function renderDiff(diff) {
+  const exact = diff.mode === "ExactPrinting";
+  $("#results-empty").hidden = true;
+  $("#results-body").hidden = false;
+
+  fillList("#list-cut", diff.cut, "−", exact);
+  fillList("#list-add", diff.added, "+", exact);
+  fillList("#list-keep", diff.remaining, "", exact);
+
+  const cut = sum(diff.cut);
+  const added = sum(diff.added);
+  const kept = sum(diff.remaining);
+  $("#count-cut").textContent = cut;
+  $("#count-add").textContent = added;
+  $("#count-keep").textContent = kept;
+
+  const swaps = diff.printing_swaps;
+  $("#swaps").hidden = swaps.length === 0;
+  $("#list-swaps").replaceChildren(
+    ...swaps.map((s) =>
+      el("li", { class: "swap-row" },
+        el("span", { class: "swap-name" }, s.name),
+        el("span", { class: "print" }, s.from.map(([c, q]) => `${q}× ${c.set_code} ${c.collector_number}`).join(", ")),
+        el("span", { class: "swap-arrow" }, "→"),
+        el("span", { class: "print" }, s.to.map(([c, q]) => `${q}× ${c.set_code} ${c.collector_number}`).join(", ")))),
+  );
+
+  const summary = $("#summary");
+  if (cut === 0 && added === 0 && swaps.length === 0) {
+    summary.replaceChildren(el("span", { class: "chip same" }, "Identical decks"));
+  } else {
+    const chips = [
+      el("span", { class: "chip cut" }, `−${cut} cut`),
+      el("span", { class: "chip add" }, `+${added} added`),
+    ];
+    if (swaps.length) chips.push(el("span", { class: "chip swap" }, plural(swaps.length, "printing swap")));
+    summary.replaceChildren(...chips);
+  }
+}
+
+// ---------- library ----------
+
+async function refreshLibrary() {
+  let view;
+  try {
+    view = await invoke("list_decks");
+  } catch (err) {
+    toast(`Couldn't read saved decks: ${err}`, true);
+    return;
+  }
+  state.library = view.decks;
+
+  $("#library-list").replaceChildren(
+    ...view.decks.map((deck) => {
+      const del = el("button", { type: "button", class: "btn ghost mini danger", title: "Delete this saved deck" }, "Delete");
+      del.addEventListener("click", () =>
+        armOrRun(del, "Delete?", async () => {
+          try {
+            await invoke("delete_deck", { name: deck.name });
+            toast(`Deleted “${deck.name}”`);
+            refreshLibrary();
+          } catch (err) {
+            toast(`Couldn't delete: ${err}`, true);
+          }
+        }));
+
+      return el("li", { class: "lib-item" },
+        el("div", { class: "lib-name", title: deck.name }, deck.name),
+        el("div", { class: "lib-meta" }, `${deck.total_cards} cards`),
+        el("div", { class: "lib-actions" },
+          el("button", { type: "button", class: "btn ghost mini", onclick: () => loadInto("base", deck.name) }, "→ Base"),
+          el("button", { type: "button", class: "btn ghost mini", onclick: () => loadInto("variant", deck.name) }, "→ Variant"),
+          del));
+    }),
+  );
+
+  $("#library-empty").hidden = view.decks.length > 0;
+  const broken = $("#library-broken");
+  broken.hidden = view.broken.length === 0;
+  broken.textContent = view.broken.length
+    ? `Couldn't read: ${view.broken.join(", ")}`
+    : "";
+}
+
+async function loadInto(side, name) {
+  try {
+    const loaded = await invoke("load_deck", { name });
+    const panel = state.panels[side];
+    panel.name.value = loaded.name;
+    panel.text.value = loaded.text;
+    saveDraft();
+    analyze(side);
+  } catch (err) {
+    toast(`Couldn't load: ${err}`, true);
+  }
+}
+
+// ---------- start ----------
+
+async function init() {
+  const draft = loadDraft();
+  buildPanels(draft);
+
+  for (const btn of document.querySelectorAll(".mode-btn")) {
+    btn.addEventListener("click", () => setMode(btn.dataset.mode));
+  }
+  setMode(draft.mode === "ExactPrinting" ? "ExactPrinting" : "Functional");
+
+  invoke("library_dir").then((dir) => ($("#library-dir").textContent = dir)).catch(() => {});
+  refreshLibrary();
+
+  await Promise.all(Object.keys(SIDES).map(analyze));
+}
+
+init();

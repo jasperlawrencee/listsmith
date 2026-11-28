@@ -1,0 +1,13 @@
+[package]
+name = "deck_reveal_app"
+version = "0.1.0"
+description = "Deck Reveal desktop app: compare TCG decklists"
+edition = "2024"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+deck_reveal = { path = ".." }
+tauri = { version = "2", features = [] }
+serde = { version = "1.0", features = ["derive"] }

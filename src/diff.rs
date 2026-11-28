@@ -3,12 +3,13 @@
 use std::hash::Hash;
 
 use indexmap::IndexMap;
+use serde::{Deserialize, Serialize};
 
 use crate::card::Card;
 use crate::deck::Deck;
 
 /// How cards are matched up between the two decks.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum DiffMode {
     /// Group by card name: different printings of the same card count as the
     /// same card (e.g. `Charizard ex OBF 125` vs `Charizard ex PAF 54`).
@@ -21,7 +22,7 @@ pub enum DiffMode {
 
 /// A card whose count stayed the same but whose printings changed
 /// (only reported in `Functional` mode).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct PrintingSwap {
     pub name: String,
     /// Printings (and how many copies) that leave the deck.
@@ -37,7 +38,7 @@ pub struct PrintingSwap {
 ///
 /// In `Functional` mode each entry's `Card` is a representative printing
 /// (the first one found); only its `name` is meaningful there.
-#[derive(Debug)]
+#[derive(Debug, Serialize)]
 pub struct DeckDiff {
     pub base_name: String,
     pub variant_name: String,
