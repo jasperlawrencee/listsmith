@@ -6,6 +6,7 @@
 pub mod card;
 pub mod deck;
 pub mod diff;
+pub mod export;
 pub mod parser;
 pub mod rules;
 

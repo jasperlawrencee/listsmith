@@ -90,4 +90,8 @@ fn main() {
     // 3. Compare & Contrast!
     let diff = DeckDiff::compare(&base_deck, &variant_deck);
     print_report(&diff);
+
+    // 4. Export the variant back to PTCGL format, ready to paste into the game
+    println!("\nVariant as PTCGL export:\n");
+    print!("{}", variant_deck.export_ptcgl());
 }
