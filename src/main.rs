@@ -1,6 +1,8 @@
 //! Thin terminal harness for quick testing. All logic lives in the library (`src/lib.rs`).
 
-use deck_reveal::{Card, Deck, DeckDiff, DeckParser, DiffMode, PokemonTcg, PtcglParser, TcgRules};
+use deck_reveal::{
+    Card, Deck, DeckDiff, DeckLibrary, DeckParser, DiffMode, PokemonTcg, PtcglParser, TcgRules,
+};
 
 /// Pretty-prints a comparison report to the terminal.
 /// Presentation lives here (not in the library) so a GUI can render `DeckDiff` its own way.
@@ -125,4 +127,16 @@ fn main() {
     // 4. Export the variant back to PTCGL format, ready to paste into the game
     println!("Variant as PTCGL export:\n");
     print!("{}", variant_deck.export_ptcgl());
+
+    // 5. Save both decks to a library folder and read them back
+    let library_dir = std::env::temp_dir().join("deck_reveal_demo_library");
+    let library = DeckLibrary::open(&library_dir).expect("could not open deck library");
+    for deck in [&base_deck, &variant_deck] {
+        library.save(deck).expect("could not save deck");
+    }
+    let listing = library.list().expect("could not list deck library");
+    println!("\nSaved decks in {}:", library.dir().display());
+    for entry in &listing.decks {
+        println!("  * {} ({} cards) -> {}", entry.deck.name, entry.deck.total_cards(), entry.path.display());
+    }
 }

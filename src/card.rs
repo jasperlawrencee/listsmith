@@ -1,12 +1,14 @@
 use std::fmt;
 use std::hash::{Hash, Hasher};
 
+use serde::{Deserialize, Serialize};
+
 /// The broad category a card belongs to.
 ///
 /// Pokémon TCG Live exports group cards under `Pokémon:`, `Trainer:` and `Energy:`
 /// headers, so these three cover it. `Other` leaves room for future TCGs
 /// (e.g. "Creature", "Spell", "Leader") without changing this enum.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum CardCategory {
     Pokemon,
     Trainer,
@@ -32,7 +34,7 @@ impl fmt::Display for CardCategory {
 /// do NOT take part in equality or hashing (see the manual impls below), so the
 /// same printing always maps to the same `HashMap` key even if two sources
 /// disagree on its metadata.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Card {
     pub name: String,
     pub set_code: String,
