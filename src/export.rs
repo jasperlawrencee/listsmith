@@ -21,8 +21,8 @@ impl Deck {
     /// ```
     ///
     /// - Empty sections are left out.
-    /// - Cards within a section are sorted by name, then set, then number
-    ///   (the deck's `HashMap` doesn't remember the original order).
+    /// - Cards within a section keep the deck's order (the order they were
+    ///   added or parsed in), so a parsed list exports in its original order.
     /// - Cards with an `Other` category are written first, before any header.
     ///   `PtcglParser` reads them back as `Other("Unknown")`, so a custom
     ///   `Other` label does not survive a round trip.
@@ -59,18 +59,13 @@ impl Deck {
         out
     }
 
-    /// Cards whose category matches `pred`, sorted for stable output.
+    /// Cards whose category matches `pred`, in deck order.
     fn section(&self, pred: impl Fn(&CardCategory) -> bool) -> Vec<(&Card, u32)> {
-        let mut cards: Vec<(&Card, u32)> = self
-            .cards
+        self.cards
             .iter()
             .filter(|(card, _)| pred(&card.category))
             .map(|(card, qty)| (card, *qty))
-            .collect();
-        cards.sort_by(|(a, _), (b, _)| {
-            (&a.name, &a.set_code, &a.collector_number).cmp(&(&b.name, &b.set_code, &b.collector_number))
-        });
-        cards
+            .collect()
     }
 }
 
@@ -126,6 +121,21 @@ Total Cards: 21
         let deck = PtcglParser.parse_str(SAMPLE, "T").unwrap();
         // SAMPLE is already in export order, so the output should match it exactly.
         assert_eq!(deck.export_ptcgl(), SAMPLE);
+    }
+
+    #[test]
+    fn keeps_original_card_order() {
+        // Deliberately not alphabetical.
+        let list = "\
+Trainer: 9
+4 Ultra Ball SVI 196
+3 Iono PAL 185
+2 Boss's Orders PAL 172
+
+Total Cards: 9
+";
+        let deck = PtcglParser.parse_str(list, "T").unwrap();
+        assert_eq!(deck.export_ptcgl(), list);
     }
 
     #[test]
