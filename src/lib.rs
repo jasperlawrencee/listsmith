@@ -1,0 +1,14 @@
+//! Core library for Deck_Reveals: card models, deck rules and deck comparison.
+//!
+//! All TCG logic lives here so any front end (the CLI in `main.rs` today,
+//! a GUI later) can reuse it without changes.
+
+pub mod card;
+pub mod deck;
+pub mod diff;
+pub mod rules;
+
+pub use card::{Card, CardCategory};
+pub use deck::Deck;
+pub use diff::DeckDiff;
+pub use rules::{PokemonTcg, TcgRules};
