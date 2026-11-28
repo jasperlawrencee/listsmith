@@ -1,0 +1,29 @@
+Pokémon: 15
+4 Charmander MEW 4
+1 Charmeleon PAF 8
+3 Charizard ex OBF 125
+2 Pidgey OBF 162
+2 Pidgeot ex OBF 164
+1 Rotom V LOR 58
+1 Lumineon V BRS 40
+1 Manaphy BRS 41
+
+Trainer: 37
+4 Arven SVI 166
+4 Iono PAL 185
+3 Boss's Orders PAL 172
+4 Rare Candy SVI 191
+4 Ultra Ball SVI 196
+4 Nest Ball SVI 181
+3 Buddy-Buddy Poffin TEF 144
+2 Super Rod PAL 188
+2 Lost Vacuum LOR 162
+2 Forest Seal Stone SIT 156
+1 Choice Belt PAL 176
+2 Counter Catcher PAR 160
+2 Collapsed Stadium BRS 137
+
+Energy: 8
+8 Basic {R} Energy SVE 2
+
+Total Cards: 60

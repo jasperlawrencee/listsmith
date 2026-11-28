@@ -40,6 +40,46 @@ impl Deck {
     }
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::card::CardCategory;
+
+    fn iono() -> Card {
+        Card::new("Iono", "PAL", "185", CardCategory::Trainer, false)
+    }
+    fn arven() -> Card {
+        Card::new("Arven", "SVI", "166", CardCategory::Trainer, false)
+    }
+
+    #[test]
+    fn new_deck_is_empty() {
+        let deck = Deck::new("Empty");
+        assert_eq!(deck.name, "Empty");
+        assert_eq!(deck.total_cards(), 0);
+        assert!(deck.cards.is_empty());
+    }
+
+    #[test]
+    fn adding_zero_does_nothing() {
+        let mut deck = Deck::new("T");
+        deck.add_card(iono(), 0);
+        assert!(deck.cards.is_empty());
+    }
+
+    #[test]
+    fn adding_again_merges_and_keeps_position() {
+        let mut deck = Deck::new("T");
+        deck.add_card(iono(), 2);
+        deck.add_card(arven(), 4);
+        deck.add_card(iono(), 2);
+
+        let order: Vec<_> = deck.cards.iter().map(|(c, q)| (c.name.as_str(), *q)).collect();
+        assert_eq!(order, vec![("Iono", 4), ("Arven", 4)]);
+        assert_eq!(deck.total_cards(), 8);
+    }
+}
+
 /// Serialises `IndexMap<Card, u32>` as a list of
 /// `{ "name": .., "set_code": .., ..., "quantity": 3 }` entries, in deck order.
 mod cards_as_list {

@@ -1,0 +1,131 @@
+//! End-to-end test of the full pipeline on real 60-card lists, using only the
+//! public library API (the same calls a GUI would make):
+//! file -> parse -> validate -> diff (both modes) -> save/load -> export.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use deck_reveal::{
+    Card, CardCategory, Deck, DeckDiff, DeckLibrary, DeckParser, DiffMode, PokemonTcg, PtcglParser,
+    TcgRules,
+};
+
+fn fixture(name: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests").join("fixtures").join(name)
+}
+
+fn load(name: &str) -> Deck {
+    PtcglParser.parse_file(&fixture(name)).unwrap()
+}
+
+/// Fixture text with `\n` line endings (git may check files out with `\r\n`).
+fn fixture_text(name: &str) -> String {
+    fs::read_to_string(fixture(name)).unwrap().replace("\r\n", "\n")
+}
+
+fn names(list: &[(Card, u32)]) -> Vec<(&str, u32)> {
+    list.iter().map(|(c, q)| (c.name.as_str(), *q)).collect()
+}
+
+fn printings(list: &[(Card, u32)]) -> Vec<(&str, &str, &str, u32)> {
+    list.iter()
+        .map(|(c, q)| (c.name.as_str(), c.set_code.as_str(), c.collector_number.as_str(), *q))
+        .collect()
+}
+
+#[test]
+fn parses_real_lists_from_files() {
+    let pidgeot = load("charizard_pidgeot.txt");
+    assert_eq!(pidgeot.name, "charizard_pidgeot");
+    assert_eq!(pidgeot.total_cards(), 60);
+    assert_eq!(pidgeot.cards.len(), 22);
+
+    let bibarel = load("charizard_bibarel.txt");
+    assert_eq!(bibarel.total_cards(), 60);
+
+    let jet = bibarel.cards.keys().find(|c| c.name == "Jet Energy").unwrap();
+    assert_eq!(jet.category, CardCategory::Energy);
+    assert!(!jet.is_basic_energy);
+}
+
+#[test]
+fn real_lists_are_legal() {
+    for name in ["charizard_pidgeot.txt", "charizard_bibarel.txt"] {
+        assert_eq!(PokemonTcg.validate_deck(&load(name)), Ok(()), "{} should be legal", name);
+    }
+}
+
+#[test]
+fn functional_diff_shows_only_gameplay_changes() {
+    let base = load("charizard_pidgeot.txt");
+    let variant = load("charizard_bibarel.txt");
+    let diff = DeckDiff::compare(&base, &variant, DiffMode::Functional);
+
+    assert_eq!(names(&diff.cut), vec![("Pidgey", 2), ("Pidgeot ex", 2), ("Forest Seal Stone", 1)]);
+    assert_eq!(names(&diff.added), vec![("Bidoof", 2), ("Bibarel", 2), ("Jet Energy", 1)]);
+
+    // Charizard ex (1 reprinted) and Arven (all 4 reprinted) are not cut or added...
+    assert!(!diff.cut.iter().any(|(c, _)| c.name == "Arven" || c.name == "Charizard ex"));
+    // ...they show up as printing swaps instead.
+    let swapped: Vec<_> = diff.printing_swaps.iter().map(|s| s.name.as_str()).collect();
+    assert_eq!(swapped, vec!["Charizard ex", "Arven"]);
+
+    let cut: u32 = diff.cut.iter().map(|(_, q)| q).sum();
+    let added: u32 = diff.added.iter().map(|(_, q)| q).sum();
+    assert_eq!(cut, added, "both decks are 60 cards, so cuts and adds must balance");
+}
+
+#[test]
+fn exact_diff_lists_binder_pulls() {
+    let base = load("charizard_pidgeot.txt");
+    let variant = load("charizard_bibarel.txt");
+    let diff = DeckDiff::compare(&base, &variant, DiffMode::ExactPrinting);
+
+    assert_eq!(
+        printings(&diff.cut),
+        vec![
+            ("Charizard ex", "OBF", "125", 1),
+            ("Pidgey", "OBF", "162", 2),
+            ("Pidgeot ex", "OBF", "164", 2),
+            ("Arven", "SVI", "166", 4),
+            ("Forest Seal Stone", "SIT", "156", 1),
+        ]
+    );
+    assert_eq!(
+        printings(&diff.added),
+        vec![
+            ("Charizard ex", "PAF", "54", 1),
+            ("Bidoof", "CRZ", "111", 2),
+            ("Bibarel", "BRS", "121", 2),
+            ("Arven", "OBF", "235", 4),
+            ("Jet Energy", "PAL", "190", 1),
+        ]
+    );
+    assert!(diff.printing_swaps.is_empty());
+}
+
+#[test]
+fn export_reproduces_the_original_file() {
+    for name in ["charizard_pidgeot.txt", "charizard_bibarel.txt"] {
+        assert_eq!(load(name).export_ptcgl(), fixture_text(name), "{} export differs", name);
+    }
+}
+
+#[test]
+fn library_round_trip_then_export() {
+    let dir = std::env::temp_dir().join(format!("deck_reveal_e2e_{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    let library = DeckLibrary::open(&dir).unwrap();
+
+    let original = load("charizard_bibarel.txt");
+    library.save(&original).unwrap();
+    let reloaded = library.load(&original.name).unwrap();
+
+    // Saved and reloaded deck diffs as identical and exports the same text.
+    let diff = DeckDiff::compare(&original, &reloaded, DiffMode::ExactPrinting);
+    assert!(diff.cut.is_empty() && diff.added.is_empty());
+    assert_eq!(reloaded.export_ptcgl(), fixture_text("charizard_bibarel.txt"));
+    assert_eq!(PokemonTcg.validate_deck(&reloaded), Ok(()));
+
+    fs::remove_dir_all(dir).ok();
+}

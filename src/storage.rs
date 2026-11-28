@@ -198,7 +198,7 @@ impl DeckLibrary {
                 Err(err) => listing.broken.push((path, err)),
             }
         }
-        listing.decks.sort_by(|a, b| a.deck.name.to_lowercase().cmp(&b.deck.name.to_lowercase()));
+        listing.decks.sort_by_key(|e| e.deck.name.to_lowercase());
         Ok(listing)
     }
 }
