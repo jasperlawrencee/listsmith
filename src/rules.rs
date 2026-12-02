@@ -189,6 +189,20 @@ impl<'a> PokemonTcg<'a> {
             return Legality::LegalViaReprint(reprint);
         }
 
+        // No mark on a card from an expansion released this season: the card
+        // data is most likely just incomplete for a brand-new set, so don't
+        // call it illegal. (Sets released this season can only carry legal marks.)
+        if record.mark.is_none()
+            && let Some(set) = self.db.set(&record.set).filter(|s| s.is_expansion())
+            && let (Some(released), Some(season)) = (set.release_date(), Date::parse(self.format.effective))
+            && released >= season
+        {
+            return Legality::Unknown(format!(
+                "{} {} has no regulation mark in the card data yet",
+                record.set, record.number
+            ));
+        }
+
         Legality::Illegal(match record.mark.as_deref() {
             Some(mark) => format!("regulation mark {}", mark),
             None => "no regulation mark".to_string(),
@@ -363,6 +377,7 @@ mod tests {
         { "set": "CUR", "number": "14", "name": "Boss's Orders", "category": "Trainer", "mark": "I", "rarity": "Rare", "trainer_type": "Supporter" },
         { "set": "NEW", "number": "1", "name": "Shiny Thing", "category": "Trainer", "mark": "J", "rarity": "Rare", "trainer_type": "Item" },
         { "set": "PRM", "number": "1", "name": "Promo Pal", "category": "Pokemon", "mark": "J", "rarity": "Promo", "stage": "Basic", "fingerprint": "60|Basic||" },
+        { "set": "NEW", "number": "2", "name": "Unmarked Newcomer", "category": "Pokemon", "mark": null, "rarity": "Common", "stage": "Basic", "fingerprint": "60|Basic||" },
         { "set": "OLD", "number": "20", "name": "Radiant Charizard", "category": "Pokemon", "mark": "F", "rarity": "Radiant Rare", "stage": "Basic", "fingerprint": "160|Basic|Combustion Blast:250|" },
         { "set": "OLD", "number": "21", "name": "Radiant Greninja", "category": "Pokemon", "mark": "F", "rarity": "Radiant Rare", "stage": "Basic", "fingerprint": "130|Basic|Moonlight Shuriken:90|Concealed Cards" },
         { "set": "OLD", "number": "30", "name": "Starter Bulbasaur", "category": "Pokemon", "mark": null, "rarity": "Common", "stage": "Basic", "fingerprint": "70|Basic||" },
@@ -549,6 +564,19 @@ mod tests {
 
         let later = PokemonTcg::new(&db, &STANDARD_2026, Date::parse("2026-12-11").unwrap());
         assert!(later.validate_deck(&deck).is_empty());
+    }
+
+    #[test]
+    fn unmarked_card_from_a_new_set_is_a_warning_not_an_error() {
+        let db = db();
+        let r = PokemonTcg::new(&db, &STANDARD_2026, Date::parse("2026-12-11").unwrap());
+        let deck = deck_of(60, vec![(pokemon("Unmarked Newcomer", "NEW", "2"), 1)]);
+        let issues = r.validate_deck(&deck);
+        assert!(is_legal(&issues));
+        assert_eq!(
+            warnings(&issues),
+            vec!["Couldn't check 1 card (card data from 2026-11-01): Unmarked Newcomer (NEW 2 has no regulation mark in the card data yet).".to_string()]
+        );
     }
 
     #[test]

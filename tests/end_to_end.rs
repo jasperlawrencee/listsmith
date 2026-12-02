@@ -61,6 +61,30 @@ fn current_standard_list_is_legal() {
 }
 
 #[test]
+fn newest_set_delta_reign_is_legal() {
+    // Delta Reign (DLR, regulation mark J) was released 2026-11-06 and became
+    // tournament-legal on 2026-11-20. TCGdex had no marks for it; the card data
+    // gets them from pokemontcg.io.
+    let mut list = fixture_text("mega_lucario.txt");
+    list = list
+        .replace("3 Switch MEG 130", "1 Switch MEG 130\n2 Tasty Rice Ball DLR 101")
+        .replace("2 Hilda WHT 84", "1 Hilda WHT 84\n1 Zinnia's Trust DLR 103")
+        .replace("2 Solrock MEG 75", "1 Solrock MEG 75\n1 Heat Rotom ex DLR 23");
+    let deck = PtcglParser.parse_str(&list, "Lucario + Delta Reign").unwrap();
+    assert_eq!(deck.total_cards(), 60);
+
+    let issues = standard().validate_deck(&deck);
+    assert!(issues.is_empty(), "unexpected issues: {:#?}", issues);
+
+    // Before its tournament-legal date, the set gets a warning (not an error).
+    let early = PokemonTcg::new(CardDatabase::bundled(), &STANDARD_2026, Date::parse("2026-11-10").unwrap());
+    let issues = early.validate_deck(&deck);
+    assert!(is_legal(&issues));
+    assert_eq!(issues.len(), 1);
+    assert!(issues[0].message.starts_with("Delta Reign cards become tournament-legal on 2026-11-20"));
+}
+
+#[test]
 fn pre_rotation_list_is_flagged_card_by_card() {
     // A 2025 list: built around regulation-mark G cards that rotated on 2026-04-10.
     let issues = standard().validate_deck(&load("charizard_pidgeot.txt"));

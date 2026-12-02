@@ -1,7 +1,16 @@
-// Downloads card data from TCGdex (https://tcgdex.dev) and writes data/cards.json,
-// the card database bundled into the deck_reveal library.
+// Downloads card data and writes data/cards.json, the card database bundled
+// into the deck_reveal library.
 //
 // Run with:  npm run update-cards
+//
+// Sources:
+//   1. TCGdex (https://tcgdex.dev): every card, with attacks for reprint matching.
+//   2. pokemontcg.io (https://pokemontcg.io): fills gaps. TCGdex is often slow to
+//      add regulation marks for a new set (e.g. Delta Reign had none), so any set
+//      with unmarked cards is patched from pokemontcg.io: regulation mark, stage,
+//      Trainer type and ACE SPEC. Its "legalities" flags are NOT used: they still
+//      list rotated cards (e.g. Iono PAL 185) as Standard-legal. Legality is
+//      worked out from regulation marks by the Rust rules instead.
 //
 // Covers every set in the Sword & Shield, Scarlet & Violet and Mega Evolution
 // series: all Standard-legal cards (regulation marks H and later) plus the
@@ -16,6 +25,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const API = "https://api.tcgdex.net/v2/en";
+const PTCGIO = "https://api.pokemontcg.io/v2";
 const SERIES = ["swsh", "sv", "me"];
 // Sets TCGdex has no code for, mapped to the code Pokémon TCG Live exports.
 const CODE_OVERRIDES = { swshp: "PR-SW" };
@@ -141,13 +151,17 @@ async function main() {
     console.log(`skipped ${skipped.length} duplicate printings, e.g. ${skipped.slice(0, 3).join(", ")}`);
   }
 
+  const filled = await fillGapsFromPokemonTcgIo(cards, setInfo);
+
   const sets_out = {};
   for (const { code, name, release } of Object.values(setInfo)) {
     if (!sets_out[code]) sets_out[code] = { name, release };
   }
 
   const out = {
-    source: "TCGdex (https://tcgdex.dev)",
+    source: filled.length
+      ? `TCGdex (https://tcgdex.dev); ${filled.join(", ")} completed from pokemontcg.io`
+      : "TCGdex (https://tcgdex.dev)",
     generated: new Date().toISOString().slice(0, 10),
     sets: sets_out,
     cards,
@@ -155,6 +169,72 @@ async function main() {
   fs.mkdirSync(path.dirname(OUT), { recursive: true });
   fs.writeFileSync(OUT, JSON.stringify(out) + "\n");
   console.log(`wrote ${cards.length} cards to ${path.relative(process.cwd(), OUT)} (${(fs.statSync(OUT).size / 1024).toFixed(0)} KB)`);
+}
+
+/** pokemontcg.io subtypes -> the stage names TCGdex uses. */
+const STAGES = { Basic: "Basic", "Stage 1": "Stage1", "Stage 2": "Stage2" };
+const TRAINER_TYPES = { Item: "Item", Supporter: "Supporter", Stadium: "Stadium", "Pokémon Tool": "Tool" };
+
+/**
+ * Patches cards that have no regulation mark (Energy aside) using pokemontcg.io.
+ * Works set by set, only for sets with gaps, so it's a handful of requests.
+ * Returns the codes of the sets that were patched.
+ */
+async function fillGapsFromPokemonTcgIo(cards, setInfo) {
+  const gapCodes = [...new Set(cards.filter((c) => !c.mark && c.category !== "Energy").map((c) => c.set))];
+  const nameByCode = {};
+  for (const { code, name } of Object.values(setInfo)) nameByCode[code] ??= name;
+
+  const patchedSets = [];
+  for (const code of gapCodes) {
+    // pokemontcg.io is flaky (frequent 502s). A failure only skips that set:
+    // its cards keep the TCGdex data.
+    let set;
+    const remote = [];
+    try {
+      // Find the set by its PTCGL code, falling back to its name.
+      set = (await getJson(`${PTCGIO}/sets?q=ptcgoCode:"${code}"&select=id,name`)).data[0];
+      set ??= (await getJson(`${PTCGIO}/sets?q=name:"${nameByCode[code]}"&select=id,name`)).data[0];
+      if (!set) {
+        console.log(`  ${code}: not on pokemontcg.io either, left unmarked`);
+        continue;
+      }
+      for (let page = 1; ; page++) {
+        const res = await getJson(
+          `${PTCGIO}/cards?q=set.id:${set.id}&page=${page}&pageSize=250&select=number,name,subtypes,regulationMark`,
+        );
+        remote.push(...res.data);
+        if (remote.length >= res.totalCount || res.data.length === 0) break;
+      }
+    } catch (err) {
+      console.warn(`  ${code}: pokemontcg.io unavailable (${err.message}), kept TCGdex data`);
+      continue;
+    }
+    const byNumber = new Map(remote.map((r) => [normNumber(r.number), r]));
+
+    let patched = 0;
+    for (const card of cards.filter((c) => c.set === code)) {
+      const r = byNumber.get(card.number);
+      if (!r || r.name !== card.name) continue; // only patch an exact match
+      const mark = normMark(r.regulationMark);
+      if (!mark) continue;
+      if (!card.mark) patched++;
+      card.mark = mark;
+      const subtypes = r.subtypes ?? [];
+      if (card.category === "Pokemon") {
+        const stage = subtypes.map((s) => STAGES[s]).find(Boolean);
+        if (stage) card.stage = stage;
+      }
+      if (card.category === "Trainer") {
+        const type = subtypes.map((s) => TRAINER_TYPES[s]).find(Boolean);
+        if (type) card.trainer_type = type;
+      }
+      if (subtypes.includes("ACE SPEC") && !/ACE SPEC/i.test(card.rarity ?? "")) card.rarity = "ACE SPEC Rare";
+    }
+    console.log(`  ${code}: added ${patched} missing regulation marks from pokemontcg.io (${set.name})`);
+    if (patched) patchedSets.push(code);
+  }
+  return patchedSets;
 }
 
 main().catch((err) => {

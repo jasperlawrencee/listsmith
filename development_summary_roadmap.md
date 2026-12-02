@@ -1,11 +1,11 @@
 # Deck_Reveals — Development Summary & Roadmap
 
-*Last updated: November 28, 2026*
+*Last updated: December 2, 2026*
 
 ## 1. Project Overview
 **deck_reveals** is a Trading Card Game (TCG) deck comparison app for the **Pokémon TCG**. It reads *Pokémon TCG Live* exports, checks decks against the current Standard format, and shows what to cut, add and keep between two lists. The core is a Rust library with a trait-driven design, so other TCGs (*Magic: The Gathering*, *Yu-Gi-Oh!*, *One Piece*) can be added later. A Tauri desktop app with a "smoke" theme sits on top of it.
 
-**Status:** every step of the original roadmap is done. The app builds into Windows installers, and all 69 tests pass with no clippy warnings.
+**Status:** every step of the original roadmap is done. The app builds into Windows installers, and all 71 tests pass with no clippy warnings.
 
 ---
 
@@ -36,7 +36,7 @@
 ### Tooling
 - `npm run dev` / `npm run build`: run the app, or build the NSIS (per-user) and MSI installers.
 - `npm run update-cards`: refresh `data/cards.json` from TCGdex.
-- `cargo test --workspace`: 62 unit tests and 7 end-to-end tests on real 60-card fixtures. `cargo run` runs the terminal demo.
+- `cargo test --workspace`: 63 unit tests and 8 end-to-end tests on real 60-card fixtures. `cargo run` runs the terminal demo.
 
 ---
 
@@ -84,7 +84,10 @@ Sources:
 | Printing not in the card data | Warning |
 
 - The season is defined once in `STANDARD_2026` in `src/rules.rs`. It holds the first legal mark and the ban list.
-- Card data covers Sword & Shield through Mega Evolution, about 8,800 printings, as of 2026-11-28.
+- Card data covers Sword & Shield through Mega Evolution, about 8,800 printings.
+- **Data sources:** TCGdex provides every card. Sets with missing regulation marks are completed from pokemontcg.io. This fixed **Delta Reign (DLR, mark J)**, which TCGdex had no marks for, so all of its cards were wrongly shown as not legal.
+- **Legality flags:** neither source's flags are used, because both are stale. pokemontcg.io still lists rotated Iono as Standard-legal.
+- **Safety net:** an unmarked card from an expansion released this season gets a warning, not an error.
 
 ---
 

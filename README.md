@@ -28,7 +28,12 @@ The season (`STANDARD_2026`: first legal mark and ban list) is defined in [src/r
 
 ### Card data
 
-Decklists don't include regulation marks or rarities, so the library ships with card data in [data/cards.json](data/cards.json). It's downloaded from [TCGdex](https://tcgdex.dev) and covers every Sword & Shield, Scarlet & Violet and Mega Evolution card, about 8,800 printings. To pick up new sets, run:
+Decklists don't include regulation marks or rarities, so the library ships with card data in [data/cards.json](data/cards.json). It covers every Sword & Shield, Scarlet & Violet and Mega Evolution card, about 8,800 printings, and comes from two sources:
+
+- [TCGdex](https://tcgdex.dev) provides every card, including attacks, which the reprint rule needs.
+- [pokemontcg.io](https://pokemontcg.io) fills gaps. TCGdex is often slow to add regulation marks for a new set; for example, it had none for Delta Reign. Any set with unmarked cards is completed from pokemontcg.io: regulation mark, stage, Trainer type and ACE SPEC. If pokemontcg.io is down (it often returns 502 errors), those sets keep their TCGdex data.
+
+To pick up new sets, run:
 
 ```sh
 npm run update-cards
@@ -36,7 +41,9 @@ npm run update-cards
 
 Then rebuild. The card data's date is shown in the app's top bar.
 
-TCGdex's own "legal in Standard" flags aren't used, because some are out of date. Legality is worked out from each printing's regulation mark instead.
+Neither source's own "legal in Standard" flags are used, because both are out of date. TCGdex lists the Mega Evolution set as not legal, and pokemontcg.io still lists Iono (PAL 185) as legal even though it rotated out in April 2026. Legality is worked out from each printing's regulation mark using the official rules instead.
+
+If a card from an expansion released this season still has no regulation mark in either source, it gets a "couldn't check" warning instead of being called illegal.
 
 ## Project layout
 
