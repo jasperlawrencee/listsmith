@@ -6,13 +6,18 @@
 // Hide the console window on Windows release builds.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use serde::Serialize;
-use tauri::{Manager, State};
+mod card_data;
 
+use serde::Serialize;
+use tauri::{AppHandle, Emitter, Manager, State};
+
+use deck_reveal::update::{HttpSource, UpdateSummary, update};
 use deck_reveal::{
-    Deck, DeckDiff, DeckLibrary, DeckParser, DiffMode, LineError, ParseError, PokemonTcg,
-    PtcglParser, RuleIssue, TcgRules,
+    Date, Deck, DeckDiff, DeckLibrary, DeckParser, DiffMode, LineError, ParseError, PokemonTcg,
+    PtcglParser, RuleIssue, STANDARD_2026, TcgRules,
 };
+
+use card_data::CardData;
 
 /// Result of checking one decklist as the user types.
 #[derive(Serialize)]
@@ -54,10 +59,11 @@ fn msg(err: impl std::fmt::Display) -> String {
 }
 
 #[tauri::command]
-fn analyze_deck(text: &str, name: &str) -> DeckReport {
+fn analyze_deck(text: &str, name: &str, card_data: State<'_, CardData>) -> DeckReport {
     match PtcglParser.parse_str(text, name) {
         Ok(deck) => {
-            let validation = PokemonTcg::standard().validate_deck(&deck);
+            let db = card_data.db();
+            let validation = PokemonTcg::new(&db, &STANDARD_2026, Date::today()).validate_deck(&deck);
             DeckReport {
                 total_cards: deck.total_cards(),
                 deck: Some(deck),
@@ -132,30 +138,81 @@ fn library_dir(library: State<'_, DeckLibrary>) -> String {
 }
 
 #[derive(Serialize)]
+struct NewestSet {
+    code: String,
+    name: String,
+    release: Option<String>,
+}
+
+#[derive(Serialize)]
 struct RulesInfo {
     format: String,
     card_data_date: String,
     card_data_source: String,
+    card_count: usize,
+    newest_set: Option<NewestSet>,
+    /// True when using data downloaded with "Check for new cards".
+    downloaded: bool,
+    updating: bool,
 }
 
 /// Which format decks are checked against, and how fresh the card data is.
 #[tauri::command]
-fn rules_info() -> RulesInfo {
-    let rules = PokemonTcg::standard();
+fn rules_info(card_data: State<'_, CardData>) -> RulesInfo {
+    let db = card_data.db();
+    let rules = PokemonTcg::new(&db, &STANDARD_2026, Date::today());
     RulesInfo {
         format: rules.format_name().to_string(),
-        card_data_date: rules.card_data().generated.clone(),
-        card_data_source: rules.card_data().source.clone(),
+        card_data_date: db.generated.clone(),
+        card_data_source: db.source.clone(),
+        card_count: db.len(),
+        newest_set: db.newest_set().map(|(code, set)| NewestSet {
+            code: code.to_string(),
+            name: set.name.clone(),
+            release: set.release.clone(),
+        }),
+        downloaded: card_data.is_downloaded(),
+        updating: card_data.is_updating(),
     }
+}
+
+/// Downloads new cards (and missing regulation marks) and switches to the new data.
+/// Progress is sent to the window as "card-data-progress" events.
+#[tauri::command]
+async fn update_card_data(app: AppHandle, card_data: State<'_, CardData>) -> Result<UpdateSummary, String> {
+    let Some(_guard) = card_data.begin_update() else {
+        return Err("An update is already running.".to_string());
+    };
+    let existing = card_data.db();
+    let events = app.clone();
+    let (db, summary) = tauri::async_runtime::spawn_blocking(move || {
+        update(&HttpSource::new(), Some(&existing), Date::today(), &|progress| {
+            let _ = events.emit("card-data-progress", &progress);
+        })
+    })
+    .await
+    .map_err(msg)??;
+    card_data.install(db)?;
+    Ok(summary)
+}
+
+/// Goes back to the card data built into the app.
+#[tauri::command]
+fn reset_card_data(card_data: State<'_, CardData>) -> Result<(), String> {
+    if card_data.is_updating() {
+        return Err("Wait for the update to finish first.".to_string());
+    }
+    card_data.reset()
 }
 
 fn main() {
     tauri::Builder::default()
         .setup(|app| {
-            // Saved decks live in the OS app-data folder, e.g.
-            // %APPDATA%\com.deckreveal.app\decks on Windows.
-            let dir = app.path().app_data_dir()?.join("decks");
-            app.manage(DeckLibrary::open(dir)?);
+            // Saved decks and downloaded card data live in the OS app-data folder,
+            // e.g. %APPDATA%\com.deckreveal.desktop on Windows.
+            let data_dir = app.path().app_data_dir()?;
+            app.manage(DeckLibrary::open(data_dir.join("decks"))?);
+            app.manage(CardData::load(data_dir.join("card-data").join("cards.json")));
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -168,6 +225,8 @@ fn main() {
             delete_deck,
             library_dir,
             rules_info,
+            update_card_data,
+            reset_card_data,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Deck Reveal");

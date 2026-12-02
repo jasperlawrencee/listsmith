@@ -12,6 +12,8 @@ pub mod export;
 pub mod parser;
 pub mod rules;
 pub mod storage;
+#[cfg(feature = "update")]
+pub mod update;
 
 pub use card::{Card, CardCategory};
 pub use carddb::{CardDatabase, CardRecord};

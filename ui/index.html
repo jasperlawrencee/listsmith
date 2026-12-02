@@ -16,7 +16,30 @@
       <span>Deck Reveal</span>
     </div>
 
-    <span id="rules-info" class="rules-info"></span>
+    <div class="data-menu">
+      <button type="button" id="rules-info" class="rules-info" aria-haspopup="dialog" aria-expanded="false"
+              aria-controls="data-panel" title="Card data and updates"></button>
+      <div id="data-panel" class="data-panel" role="dialog" aria-label="Card data" hidden>
+        <h3>Card data</h3>
+        <dl class="data-facts">
+          <dt>Format</dt><dd id="df-format"></dd>
+          <dt>Cards</dt><dd id="df-cards"></dd>
+          <dt>Newest set</dt><dd id="df-newest"></dd>
+          <dt>Updated</dt><dd id="df-date"></dd>
+          <dt>Source</dt><dd id="df-source"></dd>
+        </dl>
+        <div id="df-progress" class="df-progress" hidden>
+          <div class="bar"><span id="df-bar"></span></div>
+          <p id="df-progress-text" class="small muted"></p>
+        </div>
+        <p id="df-result" class="small df-result" hidden></p>
+        <div class="data-actions">
+          <button type="button" class="btn ghost" id="df-reset" hidden
+                  title="Delete the downloaded card data and use the data built into the app">Use built-in data</button>
+          <button type="button" class="btn" id="df-update">Check for new cards</button>
+        </div>
+      </div>
+    </div>
 
     <div class="mode" role="group" aria-label="Comparison mode">
       <button type="button" class="mode-btn" data-mode="Functional" aria-pressed="true"

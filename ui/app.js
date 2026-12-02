@@ -419,18 +419,138 @@ async function loadInto(side, name) {
   }
 }
 
+// ---------- card data panel ----------
+
+async function refreshRulesInfo() {
+  let info;
+  try {
+    info = await invoke("rules_info");
+  } catch {
+    return; // statuses fall back to "Standard"
+  }
+  state.format = info.format;
+
+  // (replaceChildren would turn a null into the text "null", so build the list first.)
+  const badgeParts = [];
+  if (info.downloaded) badgeParts.push(el("span", { class: "live", title: "Using downloaded card data" }));
+  badgeParts.push(`${info.format} · card data ${info.card_data_date}`);
+  badgeParts.push(el("span", { class: "chev", "aria-hidden": "true" }, "▾"));
+  $("#rules-info").replaceChildren(...badgeParts);
+
+  $("#df-format").textContent = `${info.format} (regulation marks H and later)`;
+  $("#df-cards").textContent = info.card_count.toLocaleString();
+  const newest = info.newest_set;
+  $("#df-newest").replaceChildren(
+    ...(newest
+      ? [`${newest.name} `, el("span", { class: "sub" }, `${newest.code}${newest.release ? ", released " + newest.release : ""}`)]
+      : ["—"]),
+  );
+  $("#df-date").replaceChildren(
+    info.card_data_date,
+    el("span", { class: "sub" }, info.downloaded ? " · downloaded" : " · built into the app"),
+  );
+  $("#df-source").textContent = info.card_data_source;
+  $("#df-reset").hidden = !info.downloaded;
+}
+
+function openDataPanel(open) {
+  $("#data-panel").hidden = !open;
+  $("#rules-info").setAttribute("aria-expanded", String(open));
+}
+
+function showProgress(percent, text) {
+  $("#df-progress").hidden = false;
+  $("#df-bar").style.width = `${Math.max(3, Math.min(100, percent))}%`;
+  $("#df-progress-text").textContent = text;
+}
+
+function showResult(text, kind) {
+  const node = $("#df-result");
+  node.hidden = false;
+  node.className = `small df-result ${kind || ""}`;
+  node.textContent = text;
+}
+
+/** Human summary of an UpdateSummary from the backend. */
+function describeUpdate(s) {
+  const parts = [];
+  if (s.new_sets.length) parts.push(`Added ${s.new_sets.join(", ")}.`);
+  else if (s.fetched) parts.push(`Downloaded ${plural(s.fetched, "new card")}.`);
+  else parts.push("No new sets: you already have the latest cards.");
+  if (s.filled_sets.length) parts.push(`Regulation marks completed for ${s.filled_sets.join(", ")}.`);
+  if (s.unavailable_sets.length) {
+    parts.push(`Couldn't reach pokemontcg.io for ${s.unavailable_sets.join(", ")}; try again later.`);
+  }
+  return parts.join(" ");
+}
+
+async function updateCardData() {
+  const button = $("#df-update");
+  button.disabled = true;
+  $("#df-reset").disabled = true;
+  $("#df-result").hidden = true;
+  button.textContent = "Checking…";
+  showProgress(3, "Connecting…");
+
+  const unlisten = await window.__TAURI__.event.listen("card-data-progress", ({ payload: p }) => {
+    if (p.stage === "ListingSets") showProgress(6, "Looking for new sets…");
+    else if (p.stage === "FetchingCards") {
+      if (p.total === 0) showProgress(85, "No new cards to download.");
+      else showProgress(10 + (75 * p.done) / p.total, `Downloading cards: ${p.done} of ${p.total}`);
+    } else if (p.stage === "FillingGaps") showProgress(92, `Checking regulation marks for ${p.set}…`);
+  });
+
+  try {
+    const summary = await invoke("update_card_data");
+    showProgress(100, "Done.");
+    showResult(describeUpdate(summary), "ok");
+    await refreshRulesInfo();
+    // Re-check both decks against the new data.
+    await Promise.all(Object.keys(SIDES).map(analyze));
+  } catch (err) {
+    showResult(`Update failed: ${err}`, "err");
+  } finally {
+    unlisten();
+    $("#df-progress").hidden = true;
+    button.disabled = false;
+    $("#df-reset").disabled = false;
+    button.textContent = "Check for new cards";
+  }
+}
+
+function setupDataPanel() {
+  const badge = $("#rules-info");
+  badge.addEventListener("click", (e) => {
+    e.stopPropagation();
+    openDataPanel($("#data-panel").hidden);
+  });
+  $("#data-panel").addEventListener("click", (e) => e.stopPropagation());
+  document.addEventListener("click", () => openDataPanel(false));
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") openDataPanel(false);
+  });
+
+  $("#df-update").addEventListener("click", updateCardData);
+
+  const reset = $("#df-reset");
+  reset.addEventListener("click", () =>
+    armOrRun(reset, "Delete download?", async () => {
+      try {
+        await invoke("reset_card_data");
+        showResult("Using the card data built into the app.", "");
+        await refreshRulesInfo();
+        await Promise.all(Object.keys(SIDES).map(analyze));
+      } catch (err) {
+        showResult(`Couldn't reset: ${err}`, "err");
+      }
+    }));
+}
+
 // ---------- start ----------
 
 async function init() {
-  try {
-    const info = await invoke("rules_info");
-    state.format = info.format;
-    const badge = $("#rules-info");
-    badge.textContent = `${info.format} · card data ${info.card_data_date}`;
-    badge.title = `Checked against ${info.format} (regulation marks H and later).\nCard data from ${info.card_data_source}, downloaded ${info.card_data_date}.`;
-  } catch {
-    // Older backend or no card data: statuses fall back to "Standard".
-  }
+  setupDataPanel();
+  await refreshRulesInfo();
 
   const draft = loadDraft();
   buildPanels(draft);

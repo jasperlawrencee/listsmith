@@ -5,7 +5,7 @@
 ## 1. Project Overview
 **deck_reveals** is a Trading Card Game (TCG) deck comparison app for the **Pokémon TCG**. It reads *Pokémon TCG Live* exports, checks decks against the current Standard format, and shows what to cut, add and keep between two lists. The core is a Rust library with a trait-driven design, so other TCGs (*Magic: The Gathering*, *Yu-Gi-Oh!*, *One Piece*) can be added later. A Tauri desktop app with a "smoke" theme sits on top of it.
 
-**Status:** every step of the original roadmap is done. The app builds into Windows installers, and all 71 tests pass with no clippy warnings.
+**Status:** every step of the original roadmap is done. The app builds into Windows installers, and all 80 tests pass with no clippy warnings.
 
 ---
 
@@ -21,6 +21,7 @@
 | `diff.rs` | `DeckDiff::compare(base, variant, DiffMode)`. **Functional** mode groups by card name and reports *printing swaps*. **ExactPrinting** mode compares set and number, for pulling cards from a binder. |
 | `rules.rs` | `TcgRules` trait and `PokemonTcg`: Standard-format legality returned as errors and warnings (see §4). |
 | `carddb.rs` | `CardDatabase`: bundled card data (regulation mark, rarity, stage) looked up by printing or by name. |
+| `update.rs` | Card data updater (feature `update`). It downloads only what's new from TCGdex and fills missing regulation marks from pokemontcg.io. It's used by the app button and by `npm run update-cards`. |
 | `date.rs` | Small date type for the "legal from the second Friday after release" rule. |
 | `storage.rs` | Versioned JSON save/load, atomic writes, and `DeckLibrary` (a folder of saved decks). |
 
@@ -29,14 +30,18 @@
 - **Base and Variant panels:** paste or import `.txt`, with live parsing and legality checks. The checks show errors, notes, and the exact bad lines.
 - **Changes panel:** Cut, Add and Remaining columns plus Printing swaps, with a Functional / Exact printing switch.
 - **Saved decks sidebar:** load into either side, two-click delete and overwrite. "Copy as PTCGL" copies a deck to the clipboard.
-- **Top bar:** a badge shows the format being checked and the card-data date.
+- **Top bar:** a badge shows the format being checked and the card-data date. Clicking it opens the **Card data** panel:
+  - card count, newest set, update date and source;
+  - **Check for new cards**, which downloads new sets with a progress bar and re-checks both decks;
+  - **Use built-in data**, which deletes the download.
+- Downloaded data is saved to `%APPDATA%com.deckreveal.desktopcard-datacards.json`. At startup the app uses whichever is newer, the download or the built-in data.
 - **Smoke theme:** charcoal and smoke-gray, with muted red, green and amber for Cut, Add and Swap.
 - Saved decks live in `%APPDATA%\com.deckreveal.desktop\decks`. Drafts and the selected mode persist between sessions.
 
 ### Tooling
 - `npm run dev` / `npm run build`: run the app, or build the NSIS (per-user) and MSI installers.
-- `npm run update-cards`: refresh `data/cards.json` from TCGdex.
-- `cargo test --workspace`: 63 unit tests and 8 end-to-end tests on real 60-card fixtures. `cargo run` runs the terminal demo.
+- `npm run update-cards` (`-- --full` to re-download everything): refresh `data/cards.json`. It runs the same Rust updater as the app button.
+- `cargo test --workspace --features deck_reveal/update`: 72 unit tests (9 of them for the updater, with fake API responses) and 8 end-to-end tests on real 60-card fixtures. `cargo run` runs the terminal demo.
 
 ---
 
@@ -104,7 +109,7 @@ Sources:
 
 ## 6. Next Steps (optional)
 1. **Next rotation (expected April 2027):** update `STANDARD_2026` in `src/rules.rs` (first legal mark, name, ban list), then run `npm run update-cards`.
-2. **Keep card data fresh:** run `npm run update-cards` after each new set, then rebuild and release.
+2. **Keep card data fresh:** users can press **Check for new cards** in the app. Running `npm run update-cards` before each release keeps the built-in data current too.
 3. **Expanded format:** add a second `StandardFormat`-style definition with the Expanded ban list, plus older series in the data.
 4. **CI / releases:** a GitHub Actions workflow (`tauri-action`) that runs the tests and builds installers on version tags.
 5. **Code signing** for the Windows installers.

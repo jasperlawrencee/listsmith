@@ -33,13 +33,23 @@ Decklists don't include regulation marks or rarities, so the library ships with 
 - [TCGdex](https://tcgdex.dev) provides every card, including attacks, which the reprint rule needs.
 - [pokemontcg.io](https://pokemontcg.io) fills gaps. TCGdex is often slow to add regulation marks for a new set; for example, it had none for Delta Reign. Any set with unmarked cards is completed from pokemontcg.io: regulation mark, stage, Trainer type and ACE SPEC. If pokemontcg.io is down (it often returns 502 errors), those sets keep their TCGdex data.
 
-To pick up new sets, run:
+#### Getting new sets
+
+**In the app:** click the card data badge in the top bar (for example, "Standard 2026–27 · card data 2026-12-02"), then **Check for new cards**.
+- Only new sets are downloaded, so an update usually takes 5–30 seconds.
+- Both decks are re-checked as soon as the download finishes.
+- The download is saved to `%APPDATA%\com.deckreveal.desktop\card-data\cards.json` and used from then on.
+- **Use built-in data** deletes the download and goes back to the data shipped with the app.
+- At startup, the app uses whichever of the two is newer.
+
+**For a release:** refresh the bundled data with:
 
 ```sh
-npm run update-cards
+npm run update-cards            # incremental: only what's new
+npm run update-cards -- --full  # re-download every card (a few minutes)
 ```
 
-Then rebuild. The card data's date is shown in the app's top bar.
+Then rebuild. The command and the in-app button share the same code (`src/update.rs`, enabled with the `update` feature).
 
 Neither source's own "legal in Standard" flags are used, because both are out of date. TCGdex lists the Mega Evolution set as not legal, and pokemontcg.io still lists Iono (PAL 185) as legal even though it rotated out in April 2026. Legality is worked out from each printing's regulation mark using the official rules instead.
 
@@ -49,10 +59,10 @@ If a card from an expansion released this season still has no regulation mark in
 
 | Path | What it is |
 |---|---|
-| `src/` | The `deck_reveal` library: cards, decks, parser, rules, card data, diff, export, storage |
+| `src/` | The `deck_reveal` library: cards, decks, parser, rules, card data, diff, export, storage, and the card data updater (`update.rs`, `update` feature) |
 | `src/main.rs` | Terminal demo of the library (`cargo run`) |
+| `src/bin/update-cards.rs` | Refreshes `data/cards.json` (`npm run update-cards`) |
 | `data/cards.json` | Bundled card data (regulation marks, rarities, stages) |
-| `tools/update-card-data.mjs` | Refreshes `data/cards.json` from TCGdex |
 | `tests/` | End-to-end tests and sample 60-card decklists |
 | `src-tauri/` | Desktop app (Tauri): thin command layer over the library |
 | `ui/` | Desktop app front end: plain HTML, CSS and JavaScript |
@@ -70,9 +80,9 @@ npm install          # once: installs the Tauri CLI
 
 npm run dev          # run the desktop app
 npm run build        # build an installer (in target/release/bundle/)
-npm run update-cards # refresh the bundled card data from TCGdex
+npm run update-cards # refresh the bundled card data (TCGdex + pokemontcg.io)
 
-cargo test --workspace   # all tests
+cargo test --workspace --features deck_reveal/update   # all tests, including the updater
 cargo run                # terminal demo
 ```
 

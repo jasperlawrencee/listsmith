@@ -1,18 +1,19 @@
 //! Card metadata needed for legality checks (regulation marks, ACE SPEC,
 //! Basic Pokémon...), which decklists themselves don't contain.
 //!
-//! The data comes from TCGdex and is bundled into the library from
-//! `data/cards.json`. Refresh it with `npm run update-cards`.
+//! The data comes from TCGdex and pokemontcg.io and is bundled into the
+//! library from `data/cards.json`. Refresh it with `npm run update-cards`,
+//! or at runtime with the `update` module (feature "update").
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::OnceLock;
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use crate::date::Date;
 
 /// One printing of a card, as stored in `data/cards.json`.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CardRecord {
     /// Set code as used by Pokémon TCG Live (e.g. "MEG", "SVP").
     pub set: String,
@@ -25,14 +26,14 @@ pub struct CardRecord {
     pub mark: Option<String>,
     pub rarity: Option<String>,
     /// Pokémon only: "Basic", "Stage1", "Stage2".
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stage: Option<String>,
     /// Trainer only: "Item", "Supporter", "Stadium", "Tool".
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub trainer_type: Option<String>,
     /// Pokémon only: HP, stage, attacks and abilities. Two printings with the
     /// same name and fingerprint are treated as functionally identical.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fingerprint: Option<String>,
 }
 
@@ -54,7 +55,7 @@ impl CardRecord {
     }
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SetInfo {
     pub name: String,
     /// US release date, `YYYY-MM-DD`.
@@ -73,13 +74,17 @@ impl SetInfo {
     }
 }
 
-#[derive(Deserialize)]
+/// The JSON layout of `data/cards.json`.
+#[derive(Serialize, Deserialize)]
 struct RawDatabase {
     source: String,
     generated: String,
-    sets: HashMap<String, SetInfo>,
+    sets: BTreeMap<String, SetInfo>,
     cards: Vec<CardRecord>,
 }
+
+/// The card data built into the library.
+pub const BUNDLED_JSON: &str = include_str!("../data/cards.json");
 
 /// Searchable collection of card printings.
 #[derive(Debug)]
@@ -100,18 +105,27 @@ impl CardDatabase {
     /// The card data built into the library (`data/cards.json`).
     pub fn bundled() -> &'static CardDatabase {
         BUNDLED.get_or_init(|| {
-            CardDatabase::from_json(include_str!("../data/cards.json"))
-                .expect("bundled data/cards.json is invalid")
+CardDatabase::from_json(BUNDLED_JSON).expect("bundled data/cards.json is invalid")
         })
     }
 
     pub fn from_json(json: &str) -> Result<Self, serde_json::Error> {
         let raw: RawDatabase = serde_json::from_str(json)?;
+        Ok(Self::from_parts(raw.source, raw.generated, raw.sets.into_iter().collect(), raw.cards))
+    }
+
+    /// Builds a database from already-loaded sets (keyed by set code) and cards.
+    pub fn from_parts(
+        source: String,
+        generated: String,
+        sets: HashMap<String, SetInfo>,
+        cards: Vec<CardRecord>,
+    ) -> Self {
         let mut db = CardDatabase {
-            source: raw.source,
-            generated: raw.generated,
-            sets: raw.sets.into_iter().map(|(code, info)| (code.to_ascii_uppercase(), info)).collect(),
-            cards: raw.cards,
+            source,
+            generated,
+            sets: sets.into_iter().map(|(code, info)| (code.to_ascii_uppercase(), info)).collect(),
+            cards,
             by_printing: HashMap::new(),
             by_name: HashMap::new(),
         };
@@ -121,7 +135,33 @@ impl CardDatabase {
                 .or_insert(i);
             db.by_name.entry(normalize_name(&card.name)).or_default().push(i);
         }
-        Ok(db)
+        db
+    }
+
+    /// Serialises the database in the `data/cards.json` layout (sets sorted by code).
+    pub fn to_json(&self) -> String {
+        let raw = RawDatabase {
+            source: self.source.clone(),
+            generated: self.generated.clone(),
+            sets: self.sets.iter().map(|(k, v)| (k.clone(), v.clone())).collect(),
+            cards: self.cards.clone(),
+        };
+        serde_json::to_string(&raw).expect("card data serialisation cannot fail") + "
+"
+    }
+
+    pub fn cards(&self) -> &[CardRecord] {
+        &self.cards
+    }
+
+    /// All sets, keyed by code.
+    pub fn sets(&self) -> impl Iterator<Item = (&str, &SetInfo)> {
+        self.sets.iter().map(|(k, v)| (k.as_str(), v))
+    }
+
+    /// The most recently released set (by release date).
+    pub fn newest_set(&self) -> Option<(&str, &SetInfo)> {
+        self.sets().filter(|(_, s)| s.release_date().is_some()).max_by_key(|(_, s)| s.release_date())
     }
 
     /// Finds an exact printing. Set codes are case-insensitive and

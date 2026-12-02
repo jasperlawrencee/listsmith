@@ -36,6 +36,9 @@
 
 * { box-sizing: border-box; }
 
+/* The `hidden` attribute must win over component `display` rules. */
+[hidden] { display: none !important; }
+
 html, body { height: 100%; }
 
 body {
@@ -78,16 +81,58 @@ h3 { font-size: 13px; display: flex; align-items: center; gap: 8px; }
 .brand { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 15px; letter-spacing: 0.01em; }
 .brand-mark { width: 24px; height: 24px; }
 
+.data-menu { position: relative; margin-left: auto; margin-right: 16px; }
+
 .rules-info {
-  margin-left: auto;
-  margin-right: 16px;
+  font: inherit;
   font-size: 12px;
-  color: var(--text-faint);
+  color: var(--text-dim);
+  background: transparent;
   border: 1px solid var(--border);
   border-radius: 999px;
-  padding: 3px 10px;
+  padding: 4px 12px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition: border-color 0.12s, color 0.12s, background 0.12s;
 }
+.rules-info:hover, .rules-info[aria-expanded="true"] { color: var(--text); border-color: var(--border-2); background: var(--surface); }
 .rules-info:empty { display: none; }
+.rules-info .chev { font-size: 10px; color: var(--text-faint); }
+.rules-info .live { width: 6px; height: 6px; border-radius: 50%; background: var(--ok); }
+
+.data-panel {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 8px);
+  z-index: 20;
+  width: 380px;
+  background: var(--surface);
+  border: 1px solid var(--border-2);
+  border-radius: var(--radius);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.5);
+  padding: 14px 16px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.data-panel h3 { font-size: 13px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-dim); }
+.data-facts { display: grid; grid-template-columns: 80px 1fr; gap: 6px 10px; margin: 0; font-size: 12.5px; }
+.data-facts dt { color: var(--text-faint); }
+.data-facts dd { margin: 0; color: var(--text); overflow-wrap: anywhere; }
+.data-facts dd .sub { color: var(--text-faint); }
+
+.df-progress { display: flex; flex-direction: column; gap: 6px; }
+.df-progress p { margin: 0; }
+.bar { height: 6px; border-radius: 999px; background: var(--surface-3); overflow: hidden; }
+.bar span { display: block; height: 100%; width: 0; background: var(--smoke); border-radius: 999px; transition: width 0.25s ease; }
+
+.df-result { margin: 0; padding: 8px 10px; border-radius: var(--radius-sm); background: var(--surface-2); color: var(--text-dim); }
+.df-result.ok { color: var(--ok); background: var(--add-bg); }
+.df-result.err { color: var(--err); background: var(--cut-bg); }
+
+.data-actions { display: flex; justify-content: flex-end; gap: 8px; }
 
 .mode {
   display: inline-flex;
