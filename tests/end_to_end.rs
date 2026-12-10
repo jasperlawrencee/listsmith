@@ -5,7 +5,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use deck_reveal::{
+use listsmith::{
     Card, CardCategory, CardDatabase, Date, Deck, DeckDiff, DeckLibrary, DeckParser, DiffMode,
     PokemonTcg, PtcglParser, STANDARD_2026, Severity, TcgRules, is_legal,
 };
@@ -168,7 +168,7 @@ fn export_reproduces_the_original_file() {
 
 #[test]
 fn library_round_trip_then_export() {
-    let dir = std::env::temp_dir().join(format!("deck_reveal_e2e_{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("listsmith_e2e_{}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
     let library = DeckLibrary::open(&dir).unwrap();
 

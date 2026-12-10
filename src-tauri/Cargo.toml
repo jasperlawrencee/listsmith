@@ -1,13 +1,13 @@
 [package]
-name = "deck_reveal_app"
+name = "listsmith_app"
 version.workspace = true
 edition.workspace = true
-description = "Deck Reveal: compare Pokémon TCG Live decklists"
+description = "Listsmith: compare Pokémon TCG Live decklists"
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-deck_reveal = { path = "..", features = ["update"] }
+listsmith = { path = "..", features = ["update"] }
 tauri = { version = "2", features = [] }
 serde = { version = "1.0", features = ["derive"] }

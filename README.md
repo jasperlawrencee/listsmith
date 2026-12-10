@@ -1,4 +1,4 @@
-# Deck Reveal
+# Listsmith
 
 Compare two Pokémon TCG Live decklists and see exactly what to cut, add and keep.
 
@@ -59,7 +59,7 @@ If a card from an expansion released this season still has no regulation mark in
 
 | Path | What it is |
 |---|---|
-| `src/` | The `deck_reveal` library: cards, decks, parser, rules, card data, diff, export, storage, and the card data updater (`update.rs`, `update` feature) |
+| `src/` | The `listsmith` library: cards, decks, parser, rules, card data, diff, export, storage, and the card data updater (`update.rs`, `update` feature) |
 | `src/main.rs` | Terminal demo of the library (`cargo run`) |
 | `src/bin/update-cards.rs` | Refreshes `data/cards.json` (`npm run update-cards`) |
 | `data/cards.json` | Bundled card data (regulation marks, rarities, stages) |
@@ -82,20 +82,20 @@ npm run dev          # run the desktop app
 npm run build        # build an installer (in target/release/bundle/)
 npm run update-cards # refresh the bundled card data (TCGdex + pokemontcg.io)
 
-cargo test --workspace --features deck_reveal/update   # all tests, including the updater
+cargo test --workspace --features listsmith/update   # all tests, including the updater
 cargo run                # terminal demo
 ```
 
-Running the app with plain `cargo run -p deck_reveal_app` leaves the UI blank, because the front-end files are only built into the app by the Tauri CLI. If you need to run it through cargo, add `--features tauri/custom-protocol`.
+Running the app with plain `cargo run -p listsmith_app` leaves the UI blank, because the front-end files are only built into the app by the Tauri CLI. If you need to run it through cargo, add `--features tauri/custom-protocol`.
 
-Saved decks are stored as JSON in the app-data folder. On Windows that's `%APPDATA%\com.deckreveal.desktop\decks`. The folder is also shown at the bottom of the app's sidebar.
+Saved decks are stored as JSON in the app-data folder. On Windows that's `%APPDATA%\com.deckreveal.desktop\decks`. The folder is also shown at the bottom of the app's sidebar. The `com.deckreveal.desktop` identifier is left over from the app's old name, Deck Reveal; it stays so existing saved decks and card data keep working.
 
 ## Releasing
 
 1. Bump `version` under `[workspace.package]` in the root `Cargo.toml`. It's the only place the version lives: both crates, the installers and the version shown in the app all read it.
 2. Run `npm run build`.
 3. The installers are written to `target/release/bundle/`:
-   - `nsis/Deck Reveal_<version>_x64-setup.exe` installs for the current user and doesn't need admin rights. This is the one to share.
-   - `msi/Deck Reveal_<version>_x64_en-US.msi` is for managed or company installs.
+   - `nsis/Listsmith_<version>_x64-setup.exe` installs for the current user and doesn't need admin rights. This is the one to share.
+   - `msi/Listsmith_<version>_x64_en-US.msi` is for managed or company installs.
 
 The installers aren't code-signed, so Windows SmartScreen will show "Windows protected your PC" the first time someone runs one. Users can click **More info → Run anyway**. To get rid of the warning you need a code-signing certificate, configured under `bundle.windows` in `src-tauri/tauri.conf.json`.

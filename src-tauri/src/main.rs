@@ -1,6 +1,6 @@
-//! Deck Reveal desktop app (Tauri).
+//! Listsmith desktop app (Tauri).
 //!
-//! This file only adapts the `deck_reveal` library to the UI: every command is
+//! This file only adapts the `listsmith` library to the UI: every command is
 //! a thin wrapper that turns library results into JSON-friendly values.
 
 // Hide the console window on Windows release builds.
@@ -11,8 +11,8 @@ mod card_data;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 
-use deck_reveal::update::{HttpSource, UpdateSummary, update};
-use deck_reveal::{
+use listsmith::update::{HttpSource, UpdateSummary, update};
+use listsmith::{
     Card, CardCategory, Date, Deck, DeckDiff, DeckLibrary, DeckParser, DiffMode, LineError, ParseError, PokemonTcg,
     PtcglParser, RuleIssue, STANDARD_2026, TcgRules,
 };
@@ -271,5 +271,5 @@ fn main() {
             reset_card_data,
         ])
         .run(tauri::generate_context!())
-        .expect("error while running Deck Reveal");
+        .expect("error while running Listsmith");
 }

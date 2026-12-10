@@ -1,4 +1,4 @@
-//! Core library for Deck_Reveals: card models, deck rules and deck comparison.
+//! Core library for Listsmith: card models, deck rules and deck comparison.
 //!
 //! All TCG logic lives here so any front end (the CLI in `main.rs`, the
 //! Tauri desktop app in `src-tauri/`) can reuse it without changes.

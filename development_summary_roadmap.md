@@ -1,9 +1,9 @@
-# Deck_Reveals — Development Summary & Roadmap
+# Listsmith — Development Summary & Roadmap
 
 *Last updated: December 2, 2026*
 
 ## 1. Project Overview
-**deck_reveals** is a Trading Card Game (TCG) deck comparison app for the **Pokémon TCG**. It reads *Pokémon TCG Live* exports, checks decks against the current Standard format, and shows what to cut, add and keep between two lists. The core is a Rust library with a trait-driven design, so other TCGs (*Magic: The Gathering*, *Yu-Gi-Oh!*, *One Piece*) can be added later. A Tauri desktop app with a "smoke" theme sits on top of it.
+**Listsmith** is a Trading Card Game (TCG) deck comparison app for the **Pokémon TCG**. It reads *Pokémon TCG Live* exports, checks decks against the current Standard format, and shows what to cut, add and keep between two lists. The core is a Rust library with a trait-driven design, so other TCGs (*Magic: The Gathering*, *Yu-Gi-Oh!*, *One Piece*) can be added later. A Tauri desktop app with a "smoke" theme sits on top of it.
 
 **Status:** every step of the original roadmap is done. The app builds into Windows installers, and all 80 tests pass with no clippy warnings.
 
@@ -41,7 +41,7 @@
 ### Tooling
 - `npm run dev` / `npm run build`: run the app, or build the NSIS (per-user) and MSI installers.
 - `npm run update-cards` (`-- --full` to re-download everything): refresh `data/cards.json`. It runs the same Rust updater as the app button.
-- `cargo test --workspace --features deck_reveal/update`: 72 unit tests (9 of them for the updater, with fake API responses) and 8 end-to-end tests on real 60-card fixtures. `cargo run` runs the terminal demo.
+- `cargo test --workspace --features listsmith/update`: 72 unit tests (9 of them for the updater, with fake API responses) and 8 end-to-end tests on real 60-card fixtures. `cargo run` runs the terminal demo.
 
 ---
 

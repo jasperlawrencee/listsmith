@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Deck Reveal",
+  "productName": "Listsmith",
   "identifier": "com.deckreveal.desktop",
   "build": {
     "frontendDist": "../ui"
@@ -10,7 +10,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "Deck Reveal",
+        "title": "Listsmith",
         "width": 1320,
         "height": 860,
         "minWidth": 1000,
@@ -25,11 +25,11 @@
   "bundle": {
     "active": true,
     "targets": ["nsis", "msi"],
-    "publisher": "Deck Reveal",
-    "copyright": "© 2026 Deck Reveal",
+    "publisher": "Listsmith",
+    "copyright": "© 2026 Listsmith",
     "category": "Utility",
     "shortDescription": "Compare Pokémon TCG Live decklists",
-    "longDescription": "Deck Reveal compares two Pokémon TCG Live decklists and shows what to cut, add and keep, either by card name (ignoring reprints) or by exact printing for pulling cards from your binder.",
+    "longDescription": "Listsmith compares two Pokémon TCG Live decklists and shows what to cut, add and keep, either by card name (ignoring reprints) or by exact printing for pulling cards from your binder.",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",

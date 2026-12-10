@@ -237,7 +237,7 @@ mod tests {
 
     /// A fresh, empty folder per test, so tests can run in parallel.
     fn temp_dir(test: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("deck_reveal_{}_{}", test, std::process::id()));
+        let dir = std::env::temp_dir().join(format!("listsmith_{}_{}", test, std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         dir

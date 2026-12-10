@@ -1,6 +1,6 @@
 //! Thin terminal harness for quick testing. All logic lives in the library (`src/lib.rs`).
 
-use deck_reveal::{
+use listsmith::{
     Card, Deck, DeckDiff, DeckLibrary, DeckParser, DiffMode, PokemonTcg, PtcglParser, Severity,
     TcgRules,
 };
@@ -16,7 +16,7 @@ fn print_report(diff: &DeckDiff) {
     let show_printing = diff.mode == DiffMode::ExactPrinting;
 
     println!("====================================================");
-    println!(" DECK_REVEALS XD | Comparison Report");
+    println!(" LISTSMITH | Comparison Report");
     println!(" Base:    {}", diff.base_name);
     println!(" Variant: {}", diff.variant_name);
     println!(" Mode:    {}", mode);
@@ -142,7 +142,7 @@ fn main() {
     print!("{}", variant_deck.export_ptcgl());
 
     // 5. Save both decks to a library folder and read them back
-    let library_dir = std::env::temp_dir().join("deck_reveal_demo_library");
+    let library_dir = std::env::temp_dir().join("listsmith_demo_library");
     let library = DeckLibrary::open(&library_dir).expect("could not open deck library");
     for deck in [&base_deck, &variant_deck] {
         library.save(deck).expect("could not save deck");

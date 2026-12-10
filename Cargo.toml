@@ -1,8 +1,8 @@
 [package]
-name = "deck_reveal"
+name = "listsmith"
 version.workspace = true
 edition.workspace = true
-default-run = "deck_reveal"
+default-run = "listsmith"
 
 [dependencies]
 indexmap = "2.14.2"
@@ -11,7 +11,7 @@ serde_json = "1.0"
 ureq = { version = "3.5.2", features = ["json"], optional = true }
 
 [features]
-# Downloading card data (`deck_reveal::update`). Off by default so the core
+# Downloading card data (`listsmith::update`). Off by default so the core
 # library has no network dependency; the desktop app and `update-cards` enable it.
 update = ["dep:ureq"]
 

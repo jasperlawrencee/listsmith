@@ -325,11 +325,11 @@ Total Cards: 19
 
     #[test]
     fn parse_file_names_deck_after_file() {
-        let path = std::env::temp_dir().join("deck_reveal_parse_file_test.txt");
+        let path = std::env::temp_dir().join("listsmith_parse_file_test.txt");
         fs::write(&path, SAMPLE).unwrap();
         let deck = PtcglParser.parse_file(&path).unwrap();
         fs::remove_file(&path).ok();
-        assert_eq!(deck.name, "deck_reveal_parse_file_test");
+        assert_eq!(deck.name, "listsmith_parse_file_test");
         assert_eq!(deck.total_cards(), 19);
     }
 

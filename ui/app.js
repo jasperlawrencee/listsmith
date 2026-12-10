@@ -1,9 +1,10 @@
-// Deck Reveal UI. All deck logic runs in Rust (the `deck_reveal` library);
+// Listsmith UI. All deck logic runs in Rust (the `listsmith` library);
 // this file only collects input, calls the Tauri commands and renders results.
 "use strict";
 
 const { invoke } = window.__TAURI__.core;
 
+// Old name kept on purpose (app was "Deck Reveal"): renaming it would drop users' saved drafts.
 const DRAFT_KEY = "deck-reveal:draft";
 const SIDES = {
   base:    { label: "Base",    defaultName: "Base deck" },
@@ -652,7 +653,7 @@ async function init() {
   setMode(draft.mode === "ExactPrinting" ? "ExactPrinting" : "Functional");
 
   invoke("library_dir").then((dir) => ($("#library-dir").textContent = dir)).catch(() => {});
-  window.__TAURI__.app.getVersion().then((v) => ($("#app-version").textContent = `Deck Reveal v${v}`)).catch(() => {});
+  window.__TAURI__.app.getVersion().then((v) => ($("#app-version").textContent = `Listsmith v${v}`)).catch(() => {});
   refreshLibrary();
 
   await Promise.all(Object.keys(SIDES).map(analyze));

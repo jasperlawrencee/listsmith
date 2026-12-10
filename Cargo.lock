@@ -583,26 +583,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "deck_reveal"
-version = "0.1.0"
-dependencies = [
- "indexmap 2.14.2",
- "serde",
- "serde_json",
- "ureq",
-]
-
-[[package]]
-name = "deck_reveal_app"
-version = "0.1.0"
-dependencies = [
- "deck_reveal",
- "serde",
- "tauri",
- "tauri-build",
-]
-
-[[package]]
 name = "deranged"
 version = "0.5.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1891,6 +1871,26 @@ name = "link-section"
 version = "0.19.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4d9aae57673c1a235149777a74d152f3210ebd3e3b13346d2cdb6809e566bd3c"
+
+[[package]]
+name = "listsmith"
+version = "0.1.0"
+dependencies = [
+ "indexmap 2.14.2",
+ "serde",
+ "serde_json",
+ "ureq",
+]
+
+[[package]]
+name = "listsmith_app"
+version = "0.1.0"
+dependencies = [
+ "listsmith",
+ "serde",
+ "tauri",
+ "tauri-build",
+]
 
 [[package]]
 name = "litemap"

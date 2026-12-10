@@ -43,7 +43,7 @@ pub fn is_legal(issues: &[RuleIssue]) -> bool {
     issues.iter().all(|i| i.severity != Severity::Error)
 }
 
-/// A Trait (Interface) to make `Deck_Reveals XD` scalable for future TCGs!
+/// A Trait (Interface) to make `Listsmith` scalable for future TCGs!
 /// Any game we add later (Magic, Yu-Gi-Oh, Lorcana) just needs to implement this trait.
 pub trait TcgRules {
     fn game_name(&self) -> &str;

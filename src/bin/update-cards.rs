@@ -10,8 +10,8 @@ use std::path::Path;
 use std::process::ExitCode;
 use std::sync::Mutex;
 
-use deck_reveal::update::{HttpSource, Progress, update};
-use deck_reveal::{CardDatabase, Date};
+use listsmith::update::{HttpSource, Progress, update};
+use listsmith::{CardDatabase, Date};
 
 fn main() -> ExitCode {
     let full = std::env::args().any(|a| a == "--full");

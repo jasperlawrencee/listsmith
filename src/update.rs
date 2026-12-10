@@ -53,7 +53,7 @@ impl HttpSource {
     pub fn new() -> Self {
         let agent = ureq::Agent::config_builder()
             .timeout_global(Some(Duration::from_secs(60)))
-            .user_agent("deck-reveal-card-data-updater")
+            .user_agent("listsmith-card-data-updater")
             .build()
             .into();
         Self { agent, attempts: 7, gap_fill_attempts: 3 }
