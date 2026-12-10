@@ -6,7 +6,8 @@
     "tauri": "tauri",
     "dev": "tauri dev",
     "build": "tauri build",
-    "update-cards": "cargo run --quiet --features update --bin update-cards --"
+    "update-cards": "cargo run --quiet --features update --bin update-cards --",
+    "update-mtg-cards": "cargo run --quiet --features update --bin update-mtg-cards"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2"

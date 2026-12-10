@@ -1,6 +1,6 @@
 # Listsmith
 
-Compare two Pokémon TCG Live decklists and see exactly what to cut, add and keep.
+Compare two Pokémon TCG Live or MTG Arena decklists and see exactly what to cut, add and keep. Pick the game from the dropdown beside the title. See [Magic: The Gathering](#magic-the-gathering).
 
 - **Functional mode** treats different printings of a card as the same card, so swapping to a full-art copy isn't reported as a change. Reprints are listed separately as *printing swaps*.
 - **Exact printing mode** compares set and collector number, which tells you which physical cards to pull from your binder.
@@ -54,6 +54,27 @@ Then rebuild. The command and the in-app button share the same code (`src/update
 Neither source's own "legal in Standard" flags are used, because both are out of date. TCGdex lists the Mega Evolution set as not legal, and pokemontcg.io still lists Iono (PAL 185) as legal even though it rotated out in April 2026. Legality is worked out from each printing's regulation mark using the official rules instead.
 
 If a card from an expansion released this season still has no regulation mark in either source, it gets a "couldn't check" warning instead of being called illegal.
+
+## Magic: The Gathering
+
+Paste an MTG Arena export (`Deck` / `Sideboard` sections, lines like `4 Lightning Bolt (STA) 42`). Lists without headers, as MTGO writes them, also work: the sideboard starts after the first blank line. Main decks and sideboards are compared separately.
+
+Decks are checked against the chosen format, **Standard** or **Pioneer**:
+
+| Rule | Result if broken |
+|---|---|
+| At least 60 cards in the main deck | Error |
+| At most 15 cards in the sideboard | Error |
+| At most 4 copies of a card name, main deck and sideboard together. Basic lands and cards that say otherwise (Relentless Rats, Seven Dwarves) are excepted | Error |
+| Card is legal in the format | Error |
+| Card isn't banned in the format | Error |
+| Card not in the card data, so it can't be checked | Warning |
+
+The card data, [data/mtg_cards.json](data/mtg_cards.json), is built from [Scryfall](https://scryfall.com)'s "Oracle cards" bulk file. Legality comes straight from Scryfall, which is kept up to date with rotations and bans. There is no in-app update for Magic yet; refresh it for a release with:
+
+```sh
+npm run update-mtg-cards
+```
 
 ## Project layout
 

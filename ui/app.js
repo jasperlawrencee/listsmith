@@ -28,6 +28,7 @@ const SIDES = {
 const state = {
   mode: "Functional",
   game: "Pokemon",
+  mtgFormat: "Standard",             // "Standard" | "Pioneer" (Rust `MtgFormat`)
   library: [],                       // every saved deck, all games: [{ name, game, total_cards }]
   panels: {},                        // side -> { root, name, text, status, ... }
   reports: { base: null, variant: null },
@@ -118,6 +119,7 @@ function writeDraft() {
   const draft = loadDraft();
   draft.mode = state.mode;
   draft.game = state.game;
+  draft.mtgFormat = state.mtgFormat;
   draft.decks[state.game] = {};
   for (const side of Object.keys(SIDES)) {
     const p = state.panels[side];
@@ -194,8 +196,10 @@ async function setGame(game) {
 /** Re-reads everything that depends on the chosen game. */
 async function refreshForGame() {
   $("#game").value = state.game;
-  // Card data and updates are Pokémon-only for now.
+  // In-app card data updates are Pokémon-only; Magic's data is built in.
   $(".data-menu").hidden = state.game !== "Pokemon";
+  $("#mtg-format").hidden = state.game !== "Magic";
+  $("#mtg-format").value = state.mtgFormat;
   await refreshRulesInfo();
   refreshLibrary();
   await Promise.all(Object.keys(SIDES).map(analyze));
@@ -217,7 +221,9 @@ async function analyze(side) {
   }
 
   try {
-    state.reports[side] = await invoke("analyze_deck", { text, name: deckName(side), game: state.game });
+    state.reports[side] = await invoke("analyze_deck", {
+      text, name: deckName(side), game: state.game, format: state.mtgFormat,
+    });
   } catch (err) {
     state.reports[side] = { deck: null, line_errors: [], error: String(err), validation: [], total_cards: 0 };
   }
@@ -375,19 +381,21 @@ function cardImage(set, number, size = "SM") {
   return `https://limitlesstcg.nyc3.cdn.digitaloceanspaces.com/tpci/${code}/${code}_${n}_R_EN_${size}.png`;
 }
 
-/** Makes `node` show the card's image on hover and its prints on click/Enter. */
+// Magic images come from Scryfall by name: it also knows Arena's front-face-only names.
+function magicImage(name) {
+  return `https://api.scryfall.com/cards/named?exact=${encodeURIComponent(name)}&format=image&version=normal`;
+}
+
+/** Makes `node` show the card's image on hover and (Pokémon) its prints on click/Enter. */
 function cardHover(node, card) {
-  // shortcut: images and prints come from Pokémon sources only; add Scryfall for Magic with its card data.
-  if (state.game !== "Pokemon") return node;
+  const magic = state.game === "Magic";
   const preview = $("#card-preview");
   preview.onerror = () => (preview.hidden = true);
   let timer;
-  node.classList.add("card-link");
-  node.tabIndex = 0;
   // Short delay so sweeping the mouse across a list doesn't request every image.
   node.addEventListener("mouseenter", () => {
     timer = setTimeout(() => {
-      preview.src = cardImage(card.set_code, card.collector_number);
+      preview.src = magic ? magicImage(card.name) : cardImage(card.set_code, card.collector_number);
       preview.hidden = false;
     }, 150);
   });
@@ -399,6 +407,10 @@ function cardHover(node, card) {
     preview.style.top = `${Math.max(0, Math.min(e.clientY - h / 2, innerHeight - h))}px`;
   });
   node.addEventListener("mouseleave", () => (preview.hidden = true));
+  // shortcut: the prints dialog reads Pokémon card data; Magic gets hover images only until it has printings data.
+  if (magic) return node;
+  node.classList.add("card-link");
+  node.tabIndex = 0;
   node.addEventListener("click", () => showPrints(card));
   node.addEventListener("keydown", (e) => { if (e.key === "Enter") showPrints(card); });
   return node;
@@ -588,7 +600,7 @@ async function loadInto(side, name) {
 async function refreshRulesInfo() {
   let info;
   try {
-    info = await invoke("rules_info", { game: state.game });
+    info = await invoke("rules_info", { game: state.game, format: state.mtgFormat });
   } catch {
     return; // statuses fall back to "Standard"
   }
@@ -718,9 +730,16 @@ async function init() {
 
   const draft = loadDraft();
   state.game = draft.game in GAMES ? draft.game : "Pokemon";
+  state.mtgFormat = draft.mtgFormat === "Pioneer" ? "Pioneer" : "Standard";
   buildPanels();
   fillPanels(state.game);
   $("#game").addEventListener("change", (e) => setGame(e.target.value));
+  $("#mtg-format").addEventListener("change", async (e) => {
+    state.mtgFormat = e.target.value;
+    writeDraft();
+    await refreshRulesInfo();
+    await Promise.all(Object.keys(SIDES).map(analyze));
+  });
 
   for (const btn of document.querySelectorAll(".mode-btn")) {
     btn.addEventListener("click", () => setMode(btn.dataset.mode));

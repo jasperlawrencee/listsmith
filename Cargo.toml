@@ -9,16 +9,24 @@ indexmap = "2.14.2"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 ureq = { version = "3.5.2", features = ["json"], optional = true }
+# Already used by ureq; decodes Scryfall's gzipped bulk file.
+flate2 = { version = "1.1", optional = true }
 
 [features]
 # Downloading card data (`listsmith::update`). Off by default so the core
 # library has no network dependency; the desktop app and `update-cards` enable it.
-update = ["dep:ureq"]
+update = ["dep:ureq", "dep:flate2"]
 
 # Developer tool: refreshes data/cards.json (`npm run update-cards`).
 [[bin]]
 name = "update-cards"
 path = "src/bin/update-cards.rs"
+required-features = ["update"]
+
+# Developer tool: refreshes data/mtg_cards.json from Scryfall (`npm run update-mtg-cards`).
+[[bin]]
+name = "update-mtg-cards"
+path = "src/bin/update-mtg-cards.rs"
 required-features = ["update"]
 
 [workspace]

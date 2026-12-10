@@ -19,7 +19,7 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://limitlesstcg.nyc3.cdn.digitaloceanspaces.com; connect-src ipc: http://ipc.localhost"
+      "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://limitlesstcg.nyc3.cdn.digitaloceanspaces.com https://api.scryfall.com https://cards.scryfall.io; connect-src ipc: http://ipc.localhost"
     }
   },
   "bundle": {

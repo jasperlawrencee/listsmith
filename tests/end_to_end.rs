@@ -185,3 +185,40 @@ fn library_round_trip_then_export() {
 
     fs::remove_dir_all(dir).ok();
 }
+
+/// A Magic deck through the same pipeline, checked against the bundled Scryfall data.
+/// Kumano Faces Kakkazan is listed by its front face only, as Arena does.
+#[test]
+fn magic_arena_list_against_bundled_card_data() {
+    use listsmith::{ArenaParser, MagicRules, MtgCardDb, MtgFormat};
+
+    let base = ArenaParser
+        .parse_str(
+            "Deck\n4 Monastery Swiftspear (KTK) 118\n4 Kumano Faces Kakkazan (NEO) 152\n\
+             4 Fable of the Mirror-Breaker (NEO) 141\n4 Play with Fire (MID) 154\n\
+             4 Lightning Strike (M19) 152\n40 Mountain (FDN) 279\n\nSideboard\n2 Lightning Strike (M19) 152\n",
+            "Base",
+        )
+        .unwrap();
+    let pioneer = MagicRules::new(MtgCardDb::bundled(), MtgFormat::Pioneer);
+    let issues = pioneer.validate_deck(&base);
+    // 6 Lightning Strike across main deck and sideboard is the only problem.
+    assert_eq!(
+        issues.iter().map(|i| i.message.as_str()).collect::<Vec<_>>(),
+        ["Too many copies of 'Lightning Strike' (6 found, max 4 allowed)."]
+    );
+
+    let standard = MagicRules::new(MtgCardDb::bundled(), MtgFormat::Standard);
+    assert!(!is_legal(&standard.validate_deck(&base)), "Swiftspear and friends aren't in Standard");
+
+    let mut variant = base.clone();
+    variant.sideboard.clear();
+    variant.add_sideboard_card(Card::new("Bloodstained Mire", "KTK", "230", CardCategory::Other("Land".into()), false), 1);
+    assert!(pioneer.validate_deck(&variant).iter().any(|i| i.message == "'Bloodstained Mire' is banned in Pioneer."));
+
+    let diff = DeckDiff::compare(&base, &variant, DiffMode::Functional);
+    assert!(diff.cut.is_empty() && diff.added.is_empty());
+    let side = diff.sideboard.unwrap();
+    assert_eq!(names(&side.cut), [("Lightning Strike", 2)]);
+    assert_eq!(names(&side.added), [("Bloodstained Mire", 1)]);
+}

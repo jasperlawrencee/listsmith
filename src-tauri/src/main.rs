@@ -13,8 +13,8 @@ use tauri::{AppHandle, Emitter, Manager, State};
 
 use listsmith::update::{HttpSource, UpdateSummary, update};
 use listsmith::{
-    Card, CardCategory, Date, Deck, DeckDiff, DeckLibrary, DiffMode, Game, GameId, LineError, MagicRules, ParseError,
-    PokemonTcg, RuleIssue, STANDARD_2026,
+    Card, CardCategory, Date, Deck, DeckDiff, DeckLibrary, DiffMode, Game, GameId, LineError, MagicRules, MtgCardDb,
+    MtgFormat, ParseError, PokemonTcg, RuleIssue, STANDARD_2026,
 };
 
 use card_data::CardData;
@@ -59,17 +59,24 @@ fn msg(err: impl std::fmt::Display) -> String {
     err.to_string()
 }
 
-/// Runs `f` with the parser, exporter and rules of `game`.
-fn with_game<R>(game: GameId, card_data: &CardData, f: impl FnOnce(&dyn Game) -> R) -> R {
+/// Runs `f` with the parser, exporter and rules of `game`. `format` picks the
+/// Magic format (Standard when `None`); Pokémon has only one.
+fn with_game<R>(game: GameId, format: Option<MtgFormat>, card_data: &CardData, f: impl FnOnce(&dyn Game) -> R) -> R {
     match game {
         GameId::Pokemon => f(&PokemonTcg::new(&card_data.db(), &STANDARD_2026, Date::today())),
-        GameId::Magic => f(&MagicRules),
+        GameId::Magic => f(&MagicRules::new(MtgCardDb::bundled(), format.unwrap_or_default())),
     }
 }
 
 #[tauri::command]
-fn analyze_deck(text: &str, name: &str, game: GameId, card_data: State<'_, CardData>) -> DeckReport {
-    with_game(game, &card_data, |game| analyze(game, text, name))
+fn analyze_deck(
+    text: &str,
+    name: &str,
+    game: GameId,
+    format: Option<MtgFormat>,
+    card_data: State<'_, CardData>,
+) -> DeckReport {
+    with_game(game, format, &card_data, |game| analyze(game, text, name))
 }
 
 fn analyze(game: &dyn Game, text: &str, name: &str) -> DeckReport {
@@ -108,7 +115,7 @@ fn compare_decks(base: Deck, variant: Deck, mode: DiffMode) -> DeckDiff {
 
 #[tauri::command]
 fn export_deck(deck: Deck, card_data: State<'_, CardData>) -> String {
-    with_game(deck.game, &card_data, |game| game.export(&deck))
+    with_game(deck.game, None, &card_data, |game| game.export(&deck))
 }
 
 #[tauri::command]
@@ -136,7 +143,7 @@ fn save_deck(deck: Deck, library: State<'_, DeckLibrary>) -> Result<(), String> 
 #[tauri::command]
 fn load_deck(name: &str, library: State<'_, DeckLibrary>, card_data: State<'_, CardData>) -> Result<LoadedDeck, String> {
     let deck = library.load(name).map_err(msg)?;
-    let text = with_game(deck.game, &card_data, |game| game.export(&deck));
+    let text = with_game(deck.game, None, &card_data, |game| game.export(&deck));
     Ok(LoadedDeck { text, name: deck.name })
 }
 
@@ -170,12 +177,13 @@ struct RulesInfo {
 }
 
 /// Which format decks are checked against, and how fresh the card data is.
-/// The card data fields describe the Pokémon card data (Magic has none yet).
+/// The card data fields describe the Pokémon card data. Magic's is built in
+/// and refreshed with `npm run update-mtg-cards`.
 #[tauri::command]
-fn rules_info(game: GameId, card_data: State<'_, CardData>) -> RulesInfo {
+fn rules_info(game: GameId, format: Option<MtgFormat>, card_data: State<'_, CardData>) -> RulesInfo {
     let db = card_data.db();
     RulesInfo {
-        format: with_game(game, &card_data, |game| game.format_name().to_string()),
+        format: with_game(game, format, &card_data, |game| game.format_name().to_string()),
         card_data_date: db.generated.clone(),
         card_data_source: db.source.clone(),
         card_count: db.len(),

@@ -1,8 +1,6 @@
-//! Magic: The Gathering: MTG Arena decklists and the basic deck rules.
+//! Magic: The Gathering: MTG Arena decklists and deck rules.
 //!
-//! Only the rules that need no card data are checked here. Format legality
-//! (which sets are in Standard or Pioneer, banned cards) needs Scryfall data
-//! and comes later.
+//! Card data (legality, copy-limit exceptions) comes from `mtgdb`.
 
 use std::collections::BTreeMap;
 
@@ -10,6 +8,7 @@ use crate::card::{Card, CardCategory};
 use crate::carddb::normalize_name;
 use crate::deck::Deck;
 use crate::game::{Game, GameId};
+use crate::mtgdb::{MtgCard, MtgCardDb, MtgFormat};
 use crate::parser::{DeckParser, LineError, ParseError};
 use crate::rules::{RuleIssue, TcgRules};
 
@@ -148,50 +147,68 @@ pub fn export_arena(deck: &Deck) -> String {
     out
 }
 
-/// The rules every 60-card ("Constructed") format shares: Standard, Pioneer, Modern…
-pub struct MagicRules;
+/// Deck rules for one 60-card ("Constructed") format, checked against the
+/// Scryfall card data: Standard or Pioneer.
+pub struct MagicRules<'a> {
+    db: &'a MtgCardDb,
+    format: MtgFormat,
+}
 
-impl TcgRules for MagicRules {
+impl<'a> MagicRules<'a> {
+    pub fn new(db: &'a MtgCardDb, format: MtgFormat) -> Self {
+        Self { db, format }
+    }
+}
+
+impl TcgRules for MagicRules<'_> {
     fn game_name(&self) -> &str {
         "Magic: The Gathering"
     }
 
     fn format_name(&self) -> &str {
-        "Constructed"
+        self.format.name()
     }
 
     fn validate_deck(&self, deck: &Deck) -> Vec<RuleIssue> {
-        let mut issues = Vec::new();
+        let mut errors = Vec::new();
+        let mut warnings = Vec::new();
 
         let total = deck.total_cards();
         if total < 60 {
-            issues.push(RuleIssue::error(format!("Deck must contain at least 60 cards (currently has {}).", total)));
+            errors.push(RuleIssue::error(format!("Deck must contain at least 60 cards (currently has {}).", total)));
         }
         let side: u32 = deck.sideboard.values().sum();
         if side > 15 {
-            issues.push(RuleIssue::error(format!("Sideboard can have at most 15 cards (currently has {}).", side)));
+            errors.push(RuleIssue::error(format!("Sideboard can have at most 15 cards (currently has {}).", side)));
         }
 
-        // The 4-copy limit counts the main deck and sideboard together.
-        // shortcut: cards that allow any number of copies (e.g. Relentless Rats) are flagged too; fix with Scryfall card data.
-        let mut name_counts: BTreeMap<String, (String, u32)> = BTreeMap::new();
+        // Copy limits count the main deck and sideboard together.
+        let mut by_name: BTreeMap<String, (String, u32, bool)> = BTreeMap::new();
         for (card, &qty) in deck.cards.iter().chain(&deck.sideboard) {
-            if !card.unlimited {
-                name_counts.entry(normalize_name(&card.name)).or_insert_with(|| (card.name.clone(), 0)).1 += qty;
-            }
+            by_name.entry(normalize_name(&card.name)).or_insert_with(|| (card.name.clone(), 0, card.unlimited)).1 += qty;
         }
-        for (name, count) in name_counts.values() {
-            if *count > 4 {
-                issues.push(RuleIssue::error(format!("Too many copies of '{}' ({} found, max 4 allowed).", name, count)));
+
+        let format = self.format.name();
+        for (name, count, basic_land) in by_name.values() {
+            let info = self.db.card(name);
+            let limit = if *basic_land { None } else { info.map_or(Some(4), MtgCard::copy_limit) };
+            if let Some(max) = limit.filter(|&max| *count > max) {
+                errors.push(RuleIssue::error(format!("Too many copies of '{}' ({} found, max {} allowed).", name, count, max)));
+            }
+            match info.map(|c| c.legality.get(self.format.key()).map(String::as_str)) {
+                None => warnings.push(RuleIssue::warning(format!("'{}' isn't in the card data, so it can't be checked.", name))),
+                Some(Some("legal" | "restricted")) => {}
+                Some(Some("banned")) => errors.push(RuleIssue::error(format!("'{}' is banned in {}.", name, format))),
+                Some(_) => errors.push(RuleIssue::error(format!("'{}' isn't legal in {}.", name, format))),
             }
         }
 
-        issues.push(RuleIssue::warning("Format legality and banned cards aren't checked yet for Magic."));
-        issues
+        errors.extend(warnings);
+        errors
     }
 }
 
-impl Game for MagicRules {
+impl Game for MagicRules<'_> {
     fn id(&self) -> GameId {
         GameId::Magic
     }
@@ -275,27 +292,70 @@ Sideboard
         assert_eq!(again.sideboard, deck.sideboard);
     }
 
-    #[test]
-    fn legal_deck_only_gets_the_not_checked_note() {
-        let issues = MagicRules.validate_deck(&parse(SAMPLE));
-        assert!(is_legal(&issues));
-        assert!(issues.iter().all(|i| i.severity == Severity::Warning));
+    /// Cards from SAMPLE (all legal in Standard here), plus a few test cases.
+    fn db() -> MtgCardDb {
+        let card = |name: &str, standard: Option<&str>, any_number: bool| MtgCard {
+            name: name.into(),
+            category: "Creature".into(),
+            legality: standard.map(|s| ("standard".to_string(), s.to_string())).into_iter().collect(),
+            any_number,
+            max_copies: None,
+        };
+        let legal = Some("legal");
+        MtgCardDb::from_cards("test".into(), "test".into(), vec![
+            card("Lightning Bolt", legal, false),
+            card("Fable of the Mirror-Breaker // Reflection of Kiki-Jiki", legal, false),
+            card("Fire // Ice", legal, false),
+            card("A-Ox of Agonas", legal, false),
+            card("Mountain", legal, false),
+            card("Snow-Covered Mountain", legal, false),
+            card("Monastery Swiftspear", legal, false),
+            card("Negate", legal, false),
+            card("Relentless Rats", legal, true),
+            card("Oko, Thief of Crowns", Some("banned"), false),
+            card("Black Lotus", None, false),
+        ])
+    }
+
+    fn check(text: &str) -> Vec<(Severity, String)> {
+        MagicRules::new(&db(), MtgFormat::Standard)
+            .validate_deck(&parse(text))
+            .into_iter()
+            .map(|i| (i.severity, i.message))
+            .collect()
     }
 
     #[test]
-    fn rule_errors() {
+    fn legal_deck_has_no_issues() {
+        assert_eq!(check(SAMPLE), []);
+    }
+
+    #[test]
+    fn deck_size_and_copy_limits() {
         // 5 Bolts counting the sideboard, a 16-card sideboard, 59 main.
-        let deck = parse("Deck\n3 Lightning Bolt\n56 Mountain\n\nSideboard\n2 Lightning Bolt\n4 Negate\n4 Duress\n4 Abrade\n2 Shock\n");
-        let errors: Vec<_> = MagicRules
-            .validate_deck(&deck)
-            .into_iter()
-            .filter(|i| i.severity == Severity::Error)
-            .map(|i| i.message)
-            .collect();
-        assert_eq!(errors, [
+        let issues = check("Deck\n3 Lightning Bolt\n56 Mountain\n\nSideboard\n2 Lightning Bolt\n4 Negate\n10 Relentless Rats\n");
+        let messages: Vec<_> = issues.iter().map(|(_, m)| m.as_str()).collect();
+        assert_eq!(messages, [
             "Deck must contain at least 60 cards (currently has 59).",
             "Sideboard can have at most 15 cards (currently has 16).",
             "Too many copies of 'Lightning Bolt' (5 found, max 4 allowed).",
         ]);
+    }
+
+    #[test]
+    fn format_legality() {
+        let issues = check("Deck\n56 Mountain\n1 Oko, Thief of Crowns\n1 Black Lotus\n2 Mystery Card\n");
+        assert_eq!(issues, [
+            (Severity::Error, "'Black Lotus' isn't legal in Standard.".to_string()),
+            (Severity::Error, "'Oko, Thief of Crowns' is banned in Standard.".to_string()),
+            (Severity::Warning, "'Mystery Card' isn't in the card data, so it can't be checked.".to_string()),
+        ]);
+        assert!(!is_legal(&MagicRules::new(&db(), MtgFormat::Standard).validate_deck(&parse("Deck\n59 Mountain\n1 Black Lotus\n"))));
+    }
+
+    #[test]
+    fn unknown_cards_still_get_the_four_copy_limit() {
+        let issues = check("Deck\n55 Mountain\n5 Mystery Card\n");
+        assert!(issues.contains(&(Severity::Error, "Too many copies of 'Mystery Card' (5 found, max 4 allowed).".to_string())));
     }
 }
