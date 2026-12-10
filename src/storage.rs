@@ -4,17 +4,19 @@
 //!
 //! ```json
 //! {
-//!   "format_version": 1,
+//!   "format_version": 2,
 //!   "name": "Charizard / Pidgeot Turbo",
+//!   "game": "Pokemon",
 //!   "cards": [
 //!     { "name": "Charizard ex", "set_code": "OBF", "collector_number": "125",
-//!       "category": "Pokemon", "is_basic_energy": false, "quantity": 3 }
+//!       "category": "Pokemon", "unlimited": false, "quantity": 3 }
 //!   ]
 //! }
 //! ```
 //!
 //! `format_version` lets future versions of the app change the layout and
-//! still read (or clearly reject) older files.
+//! still read (or clearly reject) older files. Version 2 added `game` and
+//! renamed `is_basic_energy` to `unlimited`; version 1 files still load.
 
 use std::fmt;
 use std::fs;
@@ -26,7 +28,7 @@ use serde::{Deserialize, Serialize};
 use crate::deck::Deck;
 
 /// The file format version this build writes.
-pub const FORMAT_VERSION: u32 = 1;
+pub const FORMAT_VERSION: u32 = 2;
 
 /// Everything that can go wrong while saving or loading a deck.
 #[derive(Debug)]
@@ -257,7 +259,7 @@ mod tests {
         let cards = deck
             .cards
             .iter()
-            .map(|(c, q)| (c.clone(), c.category.clone(), c.is_basic_energy, *q))
+            .map(|(c, q)| (c.clone(), c.category.clone(), c.unlimited, *q))
             .collect();
         (deck.name.clone(), cards)
     }
@@ -275,7 +277,8 @@ mod tests {
     fn json_layout_is_a_readable_list() {
         let json = sample_deck().to_json();
         let value: serde_json::Value = serde_json::from_str(&json).unwrap();
-        assert_eq!(value["format_version"], 1);
+        assert_eq!(value["format_version"], FORMAT_VERSION);
+        assert_eq!(value["game"], "Pokemon");
         assert_eq!(value["cards"][0]["name"], "Pidgey");
         assert_eq!(value["cards"][0]["quantity"], 2);
         assert_eq!(value["cards"][0]["category"], "Pokemon");
@@ -291,6 +294,16 @@ mod tests {
         let deck = Deck::from_json(json).unwrap();
         assert_eq!(deck.cards.len(), 1);
         assert_eq!(deck.total_cards(), 4);
+    }
+
+    #[test]
+    fn version_1_files_load_as_pokemon() {
+        let json = r#"{ "format_version": 1, "name": "Old", "cards": [
+            { "name": "Basic {R} Energy", "set_code": "SVE", "collector_number": "2", "category": "Energy", "is_basic_energy": true, "quantity": 8 }
+        ]}"#;
+        let deck = Deck::from_json(json).unwrap();
+        assert_eq!(deck.game, crate::game::GameId::Pokemon);
+        assert!(deck.cards.keys().next().unwrap().unlimited);
     }
 
     #[test]

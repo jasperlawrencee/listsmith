@@ -261,8 +261,8 @@ Total Cards: 19
     #[test]
     fn detects_basic_vs_special_energy() {
         let deck = PtcglParser.parse_str(SAMPLE, "Test").unwrap();
-        assert!(find(&deck, "Basic {R} Energy").0.is_basic_energy);
-        assert!(!find(&deck, "Double Turbo Energy").0.is_basic_energy);
+        assert!(find(&deck, "Basic {R} Energy").0.unlimited);
+        assert!(!find(&deck, "Double Turbo Energy").0.unlimited);
         assert!(is_basic_energy_name("Fire Energy"));
         assert!(is_basic_energy_name("Basic Fire Energy"));
         assert!(!is_basic_energy_name("Jet Energy"));
@@ -271,7 +271,7 @@ Total Cards: 19
     #[test]
     fn energy_names_outside_energy_section_are_not_basic() {
         let deck = PtcglParser.parse_str("Trainer: 1\n1 Fire Energy XYZ 1", "T").unwrap();
-        assert!(!find(&deck, "Fire Energy").0.is_basic_energy);
+        assert!(!find(&deck, "Fire Energy").0.unlimited);
     }
 
     #[test]

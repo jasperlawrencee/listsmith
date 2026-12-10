@@ -1,7 +1,7 @@
 //! Thin terminal harness for quick testing. All logic lives in the library (`src/lib.rs`).
 
 use listsmith::{
-    Card, Deck, DeckDiff, DeckLibrary, DeckParser, DiffMode, PokemonTcg, PtcglParser, Severity,
+    Card, Deck, DeckDiff, DeckLibrary, DiffMode, Game, PokemonTcg, Severity,
     TcgRules,
 };
 
@@ -96,7 +96,7 @@ Total Cards: 23
 
 /// Parses a decklist or exits with a readable error.
 fn parse_or_exit(list: &str, name: &str) -> Deck {
-    PtcglParser.parse_str(list, name).unwrap_or_else(|err| {
+    PokemonTcg::standard().parse(list, name).unwrap_or_else(|err| {
         eprintln!("Failed to parse '{}': {}", name, err);
         std::process::exit(1);
     })

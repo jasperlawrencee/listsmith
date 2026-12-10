@@ -30,7 +30,7 @@ impl fmt::Display for CardCategory {
 /// Represents a single printing of a TCG card.
 ///
 /// A card's *identity* is its printing: `name` + `set_code` + `collector_number`.
-/// `category` and `is_basic_energy` are descriptive metadata and deliberately
+/// `category` and `unlimited` are descriptive metadata and deliberately
 /// do NOT take part in equality or hashing (see the manual impls below), so the
 /// same printing always maps to the same `HashMap` key even if two sources
 /// disagree on its metadata.
@@ -40,7 +40,10 @@ pub struct Card {
     pub set_code: String,
     pub collector_number: String,
     pub category: CardCategory,
-    pub is_basic_energy: bool, // Specific helper for Pokémon rules
+    /// The copy limit doesn't apply (Pokémon Basic Energy, MTG basic lands).
+    /// Saved decks from before multi-game support call it `is_basic_energy`.
+    #[serde(alias = "is_basic_energy")]
+    pub unlimited: bool,
 }
 
 impl Card {
@@ -50,14 +53,14 @@ impl Card {
         set_code: &str,
         collector_number: &str,
         category: CardCategory,
-        is_basic_energy: bool,
+        unlimited: bool,
     ) -> Self {
         Self {
             name: name.to_string(),
             set_code: set_code.to_string(),
             collector_number: collector_number.to_string(),
             category,
-            is_basic_energy,
+            unlimited,
         }
     }
 }

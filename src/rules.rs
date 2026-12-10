@@ -115,7 +115,7 @@ impl<'a> PokemonTcg<'a> {
     }
 
     fn is_basic_energy(&self, card: &Card) -> bool {
-        card.is_basic_energy
+        card.unlimited
             || ((card.category == CardCategory::Energy || card.category == CardCategory::Other("Unknown".into()))
                 && is_basic_energy_name(&card.name))
     }

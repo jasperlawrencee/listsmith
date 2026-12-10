@@ -2,6 +2,7 @@ use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
 
 use crate::card::Card;
+use crate::game::GameId;
 
 /// Represents a Deck of cards, mapping each Card to its quantity.
 ///
@@ -14,6 +15,8 @@ use crate::card::Card;
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Deck {
     pub name: String,
+    #[serde(default)]
+    pub game: GameId,
     #[serde(with = "cards_as_list")]
     pub cards: IndexMap<Card, u32>,
 }
@@ -22,6 +25,7 @@ impl Deck {
     pub fn new(name: &str) -> Self {
         Self {
             name: name.to_string(),
+            game: GameId::default(),
             cards: IndexMap::new(),
         }
     }

@@ -13,8 +13,8 @@ use tauri::{AppHandle, Emitter, Manager, State};
 
 use listsmith::update::{HttpSource, UpdateSummary, update};
 use listsmith::{
-    Card, CardCategory, Date, Deck, DeckDiff, DeckLibrary, DeckParser, DiffMode, LineError, ParseError, PokemonTcg,
-    PtcglParser, RuleIssue, STANDARD_2026, TcgRules,
+    Card, CardCategory, Date, Deck, DeckDiff, DeckLibrary, DiffMode, Game, LineError, ParseError, PokemonTcg,
+    RuleIssue, STANDARD_2026, TcgRules,
 };
 
 use card_data::CardData;
@@ -60,10 +60,11 @@ fn msg(err: impl std::fmt::Display) -> String {
 
 #[tauri::command]
 fn analyze_deck(text: &str, name: &str, card_data: State<'_, CardData>) -> DeckReport {
-    match PtcglParser.parse_str(text, name) {
+    let db = card_data.db();
+    let game = PokemonTcg::new(&db, &STANDARD_2026, Date::today());
+    match game.parse(text, name) {
         Ok(deck) => {
-            let db = card_data.db();
-            let validation = PokemonTcg::new(&db, &STANDARD_2026, Date::today()).validate_deck(&deck);
+            let validation = game.validate_deck(&deck);
             DeckReport {
                 total_cards: deck.total_cards(),
                 deck: Some(deck),

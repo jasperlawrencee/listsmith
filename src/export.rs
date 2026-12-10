@@ -91,7 +91,7 @@ mod tests {
                     c.set_code.clone(),
                     c.collector_number.clone(),
                     c.category.clone(),
-                    c.is_basic_energy,
+                    c.unlimited,
                     *q,
                 )
             })

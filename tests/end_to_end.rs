@@ -45,7 +45,7 @@ fn parses_real_lists_from_files() {
 
     let jet = bibarel.cards.keys().find(|c| c.name == "Jet Energy").unwrap();
     assert_eq!(jet.category, CardCategory::Energy);
-    assert!(!jet.is_basic_energy);
+    assert!(!jet.unlimited);
 }
 
 /// Checks against the current Standard format with the bundled card data.
