@@ -49,6 +49,8 @@ pub struct DeckDiff {
     /// Same card, different printing. Always empty in `ExactPrinting` mode,
     /// where a swap shows up as a cut plus an add instead.
     pub printing_swaps: Vec<PrintingSwap>,
+    /// The same comparison for the sideboards. `None` when neither deck has one.
+    pub sideboard: Option<Box<DeckDiff>>,
 }
 
 impl DeckDiff {
@@ -63,6 +65,7 @@ impl DeckDiff {
             cut: Vec::new(),
             added: Vec::new(),
             printing_swaps: Vec::new(),
+            sideboard: None,
         };
 
         match mode {
@@ -71,6 +74,9 @@ impl DeckDiff {
                 diff.fill(base, variant, |card| card.name.clone());
                 diff.printing_swaps = find_printing_swaps(base, variant);
             }
+        }
+        if !base.sideboard.is_empty() || !variant.sideboard.is_empty() {
+            diff.sideboard = Some(Box::new(Self::compare(&sideboard_of(base), &sideboard_of(variant), mode)));
         }
         diff
     }
@@ -108,6 +114,11 @@ impl DeckDiff {
             }
         }
     }
+}
+
+/// The sideboard as a deck of its own, so it can be compared the same way.
+fn sideboard_of(deck: &Deck) -> Deck {
+    Deck { cards: deck.sideboard.clone(), sideboard: IndexMap::new(), ..deck.clone() }
 }
 
 /// Groups a deck's cards by `key`, summing quantities. The first card seen
@@ -155,6 +166,7 @@ fn find_printing_swaps(base: &Deck, variant: &Deck) -> Vec<PrintingSwap> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::card::CardCategory;
     use crate::parser::{DeckParser, PtcglParser};
 
     fn deck(list: &str) -> Deck {
@@ -253,6 +265,32 @@ Trainer: 9
             assert!(diff.cut.is_empty() && diff.added.is_empty() && diff.printing_swaps.is_empty());
             assert_eq!(diff.remaining.len(), 4);
         }
+    }
+
+    #[test]
+    fn sideboards_are_compared_separately() {
+        let negate = Card::new("Negate", "M20", "69", CardCategory::Other("Instant".into()), false);
+        let duress = Card::new("Duress", "XLN", "105", CardCategory::Other("Sorcery".into()), false);
+        let mut base = deck(BASE);
+        base.add_sideboard_card(negate.clone(), 2);
+        let mut variant = deck(BASE);
+        variant.add_sideboard_card(negate.clone(), 1);
+        variant.add_sideboard_card(duress.clone(), 3);
+
+        let diff = DeckDiff::compare(&base, &variant, DiffMode::Functional);
+        // Main decks are identical; only the sideboard changed.
+        assert!(diff.cut.is_empty() && diff.added.is_empty());
+        let side = diff.sideboard.expect("sideboard diff");
+        assert_eq!(side.cut, vec![(negate.clone(), 1)]);
+        assert_eq!(side.added, vec![(duress, 3)]);
+        assert_eq!(side.remaining, vec![(negate, 1)]);
+        assert!(side.sideboard.is_none());
+    }
+
+    #[test]
+    fn decks_without_sideboards_have_no_sideboard_diff() {
+        let diff = DeckDiff::compare(&deck(BASE), &deck(VARIANT), DiffMode::Functional);
+        assert!(diff.sideboard.is_none());
     }
 
     #[test]

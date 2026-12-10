@@ -16,7 +16,8 @@
 //!
 //! `format_version` lets future versions of the app change the layout and
 //! still read (or clearly reject) older files. Version 2 added `game` and
-//! renamed `is_basic_energy` to `unlimited`; version 1 files still load.
+//! `sideboard` (left out when empty) and renamed `is_basic_energy` to
+//! `unlimited`; version 1 files still load.
 
 use std::fmt;
 use std::fs;
@@ -251,17 +252,19 @@ mod tests {
         deck.add_card(Card::new("Charizard ex", "OBF", "125", CardCategory::Pokemon, false), 3);
         deck.add_card(Card::new("Basic {R} Energy", "SVE", "2", CardCategory::Energy, true), 8);
         deck.add_card(Card::new("Mystery", "XYZ", "1", CardCategory::Other("Custom".into()), false), 1);
+        deck.add_sideboard_card(Card::new("Negate", "M20", "69", CardCategory::Other("Instant".into()), false), 2);
         deck
     }
 
     /// Everything about a deck, in order. (`Card`'s `==` ignores metadata.)
-    fn snapshot(deck: &Deck) -> (String, Vec<(Card, CardCategory, bool, u32)>) {
+    fn snapshot(deck: &Deck) -> (String, Vec<(Card, CardCategory, bool, u32)>, Vec<(Card, u32)>) {
         let cards = deck
             .cards
             .iter()
             .map(|(c, q)| (c.clone(), c.category.clone(), c.unlimited, *q))
             .collect();
-        (deck.name.clone(), cards)
+        let sideboard = deck.sideboard.iter().map(|(c, q)| (c.clone(), *q)).collect();
+        (deck.name.clone(), cards, sideboard)
     }
 
     #[test]
@@ -279,6 +282,10 @@ mod tests {
         let value: serde_json::Value = serde_json::from_str(&json).unwrap();
         assert_eq!(value["format_version"], FORMAT_VERSION);
         assert_eq!(value["game"], "Pokemon");
+        assert_eq!(value["sideboard"][0]["name"], "Negate");
+        // Decks without a sideboard (every Pokémon deck) leave the key out.
+        let plain: serde_json::Value = serde_json::from_str(&Deck::new("P").to_json()).unwrap();
+        assert!(plain.get("sideboard").is_none());
         assert_eq!(value["cards"][0]["name"], "Pidgey");
         assert_eq!(value["cards"][0]["quantity"], 2);
         assert_eq!(value["cards"][0]["category"], "Pokemon");
@@ -304,6 +311,7 @@ mod tests {
         let deck = Deck::from_json(json).unwrap();
         assert_eq!(deck.game, crate::game::GameId::Pokemon);
         assert!(deck.cards.keys().next().unwrap().unlimited);
+        assert!(deck.sideboard.is_empty());
     }
 
     #[test]

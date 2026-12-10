@@ -19,6 +19,10 @@ pub struct Deck {
     pub game: GameId,
     #[serde(with = "cards_as_list")]
     pub cards: IndexMap<Card, u32>,
+    /// Up to 15 extra cards swapped in between games of a match (MTG).
+    /// Always empty for Pokémon, and left out of the JSON when empty.
+    #[serde(default, skip_serializing_if = "IndexMap::is_empty", with = "cards_as_list")]
+    pub sideboard: IndexMap<Card, u32>,
 }
 
 impl Deck {
@@ -27,6 +31,7 @@ impl Deck {
             name: name.to_string(),
             game: GameId::default(),
             cards: IndexMap::new(),
+            sideboard: IndexMap::new(),
         }
     }
 
@@ -38,7 +43,14 @@ impl Deck {
         }
     }
 
-    /// Calculates the total number of cards in the deck.
+    /// Same as `add_card`, for the sideboard.
+    pub fn add_sideboard_card(&mut self, card: Card, quantity: u32) {
+        if quantity > 0 {
+            *self.sideboard.entry(card).or_insert(0) += quantity;
+        }
+    }
+
+    /// Calculates the total number of cards in the main deck (sideboard not included).
     pub fn total_cards(&self) -> u32 {
         self.cards.values().sum()
     }

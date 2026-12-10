@@ -440,8 +440,22 @@ function renderDiff(diff) {
         el("span", { class: "print" }, s.to.map(([c, q]) => `${q}× ${c.set_code} ${c.collector_number}`).join(", ")))),
   );
 
+  // Only MTG decks have sideboards; the section stays hidden for Pokémon.
+  const side = diff.sideboard;
+  const sbCut = side ? sum(side.cut) : 0;
+  const sbAdded = side ? sum(side.added) : 0;
+  $("#sideboard").hidden = !side;
+  if (side) {
+    fillList("#sb-list-cut", side.cut, "−", exact);
+    fillList("#sb-list-add", side.added, "+", exact);
+    fillList("#sb-list-keep", side.remaining, "", exact);
+    $("#sb-count-cut").textContent = sbCut;
+    $("#sb-count-add").textContent = sbAdded;
+    $("#sb-count-keep").textContent = sum(side.remaining);
+  }
+
   const summary = $("#summary");
-  if (cut === 0 && added === 0 && swaps.length === 0) {
+  if (cut === 0 && added === 0 && swaps.length === 0 && sbCut === 0 && sbAdded === 0) {
     summary.replaceChildren(el("span", { class: "chip same" }, "Identical decks"));
   } else {
     const chips = [
@@ -449,6 +463,7 @@ function renderDiff(diff) {
       el("span", { class: "chip add" }, `+${added} added`),
     ];
     if (swaps.length) chips.push(el("span", { class: "chip swap" }, plural(swaps.length, "printing swap")));
+    if (sbCut || sbAdded) chips.push(el("span", { class: "chip swap" }, `Sideboard −${sbCut} +${sbAdded}`));
     summary.replaceChildren(...chips);
   }
 }

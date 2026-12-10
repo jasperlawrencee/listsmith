@@ -91,6 +91,23 @@
             <h3><span class="dot"></span>Printing swaps <span class="muted small">same card, different print</span></h3>
             <ul id="list-swaps" class="swap-list"></ul>
           </div>
+          <div id="sideboard" class="sideboard" hidden>
+            <h3>Sideboard <span class="muted small">cards swapped in between games</span></h3>
+            <div class="columns">
+              <div class="col col-cut">
+                <h3><span class="dot"></span>Cut <span class="count" id="sb-count-cut"></span></h3>
+                <ul id="sb-list-cut" class="card-list"></ul>
+              </div>
+              <div class="col col-add">
+                <h3><span class="dot"></span>Add <span class="count" id="sb-count-add"></span></h3>
+                <ul id="sb-list-add" class="card-list"></ul>
+              </div>
+              <div class="col col-keep">
+                <h3><span class="dot"></span>Remaining <span class="count" id="sb-count-keep"></span></h3>
+                <ul id="sb-list-keep" class="card-list"></ul>
+              </div>
+            </div>
+          </div>
         </div>
       </section>
     </main>
