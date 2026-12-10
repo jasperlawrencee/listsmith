@@ -408,3 +408,44 @@ h3 { font-size: 13px; display: flex; align-items: center; gap: 8px; }
   .columns { grid-template-columns: 1fr 1fr; }
   .col-keep { grid-column: 1 / -1; }
 }
+
+/* ---------- Card preview and prints ---------- */
+.card-link { cursor: pointer; }
+.card-link:hover { color: var(--smoke); text-decoration: underline dotted; text-underline-offset: 3px; }
+
+.card-preview {
+  position: fixed;
+  z-index: 50;
+  width: 245px;
+  height: 342px;
+  border-radius: 12px;
+  pointer-events: none;
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.55);
+  background: var(--surface-2);
+}
+
+.card-dialog {
+  width: min(920px, 92vw);
+  max-height: 86vh;
+  padding: 18px 20px;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border-2);
+  border-radius: var(--radius);
+}
+.card-dialog::backdrop { background: rgba(0, 0, 0, 0.6); }
+.cd-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.cd-head h3 { font-size: 17px; }
+.cd-prints {
+  list-style: none;
+  margin: 14px 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: 14px;
+}
+.cd-print { display: flex; flex-direction: column; gap: 8px; padding: 8px; border-radius: var(--radius-sm); border: 1px solid transparent; }
+.cd-print.current { border-color: var(--smoke); background: var(--surface-2); }
+.cd-print img, .cd-print .no-image { width: 100%; aspect-ratio: 245 / 342; border-radius: 8px; background: var(--surface-2); }
+.cd-print .no-image { display: grid; place-items: center; color: var(--text-faint); font-size: 12px; }
+.cd-meta { display: flex; flex-direction: column; gap: 2px; font-size: 12px; }

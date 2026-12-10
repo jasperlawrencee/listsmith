@@ -305,12 +305,102 @@ function renderEmpty(base, variant) {
     : `To compare, ${pending.join(" and ")}.`;
 }
 
+// ---------- card images and prints ----------
+
+// Card images from Limitless's CDN, the one image source (it uses PTCGL set codes).
+// Checked 2026-12-10: 8,718 of 8,782 printings in data/cards.json have an image;
+// the gaps are My First Battle, Futsal and a few event promos, shown as "No image".
+function cardImage(set, number, size = "SM") {
+  let code = set.toUpperCase();
+  let n = String(number).toUpperCase();
+  if (code === "PR-SW") { code = "SP"; n = n.replace(/^SWSH/, ""); } // PR-SW SWSH020 -> SP_020
+  n = n.replace(/^([A-Z]*)0*(?=\d)/, "$1"); // "004" -> "4", "TG05" -> "TG5"
+  if (/^\d+$/.test(n)) n = n.padStart(3, "0");
+  return `https://limitlesstcg.nyc3.cdn.digitaloceanspaces.com/tpci/${code}/${code}_${n}_R_EN_${size}.png`;
+}
+
+/** Makes `node` show the card's image on hover and its prints on click/Enter. */
+function cardHover(node, card) {
+  const preview = $("#card-preview");
+  preview.onerror = () => (preview.hidden = true);
+  let timer;
+  node.classList.add("card-link");
+  node.tabIndex = 0;
+  // Short delay so sweeping the mouse across a list doesn't request every image.
+  node.addEventListener("mouseenter", () => {
+    timer = setTimeout(() => {
+      preview.src = cardImage(card.set_code, card.collector_number);
+      preview.hidden = false;
+    }, 150);
+  });
+  node.addEventListener("mouseleave", () => clearTimeout(timer));
+  node.addEventListener("mousemove", (e) => {
+    const w = 245, h = 342, gap = 16;
+    const x = e.clientX + gap + w > innerWidth ? e.clientX - gap - w : e.clientX + gap;
+    preview.style.left = `${Math.max(0, x)}px`;
+    preview.style.top = `${Math.max(0, Math.min(e.clientY - h / 2, innerHeight - h))}px`;
+  });
+  node.addEventListener("mouseleave", () => (preview.hidden = true));
+  node.addEventListener("click", () => showPrints(card));
+  node.addEventListener("keydown", (e) => { if (e.key === "Enter") showPrints(card); });
+  return node;
+}
+
+function printImage(set, number) {
+  const img = el("img", { src: cardImage(set, number), alt: `${set} ${number}`, loading: "lazy" });
+  img.addEventListener("error", () => img.replaceWith(el("div", { class: "no-image" }, "No image")), { once: true });
+  return img;
+}
+
+async function showPrints(card) {
+  $("#card-preview").hidden = true;
+  $("#cd-title").textContent = card.name;
+  $("#cd-sub").textContent = "Loading prints…";
+  $("#cd-prints").replaceChildren();
+  $("#card-dialog").showModal();
+
+  let prints;
+  try {
+    prints = await invoke("card_prints", { card });
+  } catch (err) {
+    $("#cd-sub").textContent = `Couldn't load prints: ${err}`;
+    return;
+  }
+  if (!prints.length) {
+    prints = [{ set: card.set_code, number: card.collector_number, legal: null }];
+    $("#cd-sub").textContent = `${card.set_code} ${card.collector_number} isn't in the card data, so its reprints are unknown.`;
+  } else {
+    const legal = prints.filter((p) => p.legal).length;
+    $("#cd-sub").textContent =
+      `${plural(prints.length, "print")} with the same name and text · ${legal} with a ${state.format || "Standard"}-legal mark`;
+  }
+  const isDeckPrint = (p) => cardImage(p.set, p.number) === cardImage(card.set_code, card.collector_number);
+  $("#cd-prints").replaceChildren(
+    ...prints.map((p) =>
+      el("li", { class: `cd-print${isDeckPrint(p) ? " current" : ""}` },
+        printImage(p.set, p.number),
+        el("div", { class: "cd-meta" },
+          el("strong", {}, `${p.set} ${p.number}`),
+          p.set_name ? el("span", { class: "muted" }, p.set_name) : null,
+          el("span", { class: "faint" }, [p.release, p.rarity].filter(Boolean).join(" · ")),
+          p.legal == null ? null
+            : el("span", { class: p.legal ? "status-ok" : "status-err" },
+              `Mark ${p.mark || "—"} · ${p.legal ? "legal" : "not legal"}`)))),
+  );
+}
+
+function setupCardDialog() {
+  const dialog = $("#card-dialog");
+  $("#cd-close").addEventListener("click", () => dialog.close());
+  dialog.addEventListener("click", (e) => { if (e.target === dialog) dialog.close(); }); // backdrop
+}
+
 function cardRow(card, qty, sign, showPrinting) {
   return el("li", { class: "card-row" },
     el("span", { class: "qty" }, `${sign}${qty}`),
-    el("span", { class: "card-name", title: `${card.name} ${card.set_code} ${card.collector_number}` },
+    cardHover(el("span", { class: "card-name", title: `${card.name} ${card.set_code} ${card.collector_number}` },
       card.name,
-      showPrinting ? el("span", { class: "print" }, `${card.set_code} ${card.collector_number}`) : null));
+      showPrinting ? el("span", { class: "print" }, `${card.set_code} ${card.collector_number}`) : null), card));
 }
 
 function fillList(id, entries, sign, showPrinting) {
@@ -343,7 +433,7 @@ function renderDiff(diff) {
   $("#list-swaps").replaceChildren(
     ...swaps.map((s) =>
       el("li", { class: "swap-row" },
-        el("span", { class: "swap-name" }, s.name),
+        cardHover(el("span", { class: "swap-name" }, s.name), s.to[0][0]),
         el("span", { class: "print" }, s.from.map(([c, q]) => `${q}× ${c.set_code} ${c.collector_number}`).join(", ")),
         el("span", { class: "swap-arrow" }, "→"),
         el("span", { class: "print" }, s.to.map(([c, q]) => `${q}× ${c.set_code} ${c.collector_number}`).join(", ")))),
@@ -550,6 +640,7 @@ function setupDataPanel() {
 
 async function init() {
   setupDataPanel();
+  setupCardDialog();
   await refreshRulesInfo();
 
   const draft = loadDraft();

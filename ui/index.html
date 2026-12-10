@@ -116,6 +116,17 @@
     </article>
   </template>
 
+  <img id="card-preview" class="card-preview" alt="" hidden>
+
+  <dialog id="card-dialog" class="card-dialog">
+    <div class="cd-head">
+      <h3 id="cd-title"></h3>
+      <button type="button" class="btn ghost mini" id="cd-close">Close</button>
+    </div>
+    <p id="cd-sub" class="muted small"></p>
+    <ul id="cd-prints" class="cd-prints"></ul>
+  </dialog>
+
   <div id="toast" class="toast" role="status" hidden></div>
 
   <script src="app.js"></script>

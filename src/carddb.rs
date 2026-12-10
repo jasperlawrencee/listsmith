@@ -188,6 +188,14 @@ CardDatabase::from_json(BUNDLED_JSON).expect("bundled data/cards.json is invalid
             .map(move |&i| &self.cards[i])
     }
 
+    /// Printings that count as the same card for the reprint rule (Handbook 4.1.3):
+    /// same name and category and, for Pokémon, the same fingerprint. Includes `record` itself.
+    pub fn reprints<'a>(&'a self, record: &'a CardRecord) -> impl Iterator<Item = &'a CardRecord> + 'a {
+        self.named(&record.name).filter(move |r| {
+            r.category == record.category && (!record.is_pokemon() || r.fingerprint == record.fingerprint)
+        })
+    }
+
     pub fn set(&self, code: &str) -> Option<&SetInfo> {
         self.sets.get(&code.to_ascii_uppercase())
     }
@@ -249,6 +257,15 @@ mod tests {
         let marks: Vec<_> = db.named("ULTRA BALL").filter_map(|c| c.mark_letter()).collect();
         assert!(marks.contains(&'G') && marks.contains(&'I'));
         assert!(db.named("Boss’s Orders").count() > 0, "curly apostrophe should match");
+    }
+
+    #[test]
+    fn reprints_match_name_and_text() {
+        let db = CardDatabase::bundled();
+        let ball = db.printing("MEG", "131").unwrap();
+        let prints: Vec<_> = db.reprints(ball).collect();
+        assert!(prints.len() > 1 && prints.iter().all(|r| r.name == "Ultra Ball"));
+        assert!(prints.iter().any(|r| r.set == "SVI"));
     }
 
     #[test]

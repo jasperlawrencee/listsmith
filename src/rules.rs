@@ -180,11 +180,7 @@ impl<'a> PokemonTcg<'a> {
 
         // Handbook 4.1.3: an older printing is legal if a legal reprint has the
         // same name and functionally identical text.
-        let reprint = self.db.named(&record.name).find(|r| {
-            self.mark_is_legal(r)
-                && r.category == record.category
-                && (!record.is_pokemon() || r.fingerprint == record.fingerprint)
-        });
+        let reprint = self.db.reprints(record).find(|r| self.mark_is_legal(r));
         if let Some(reprint) = reprint {
             return Legality::LegalViaReprint(reprint);
         }

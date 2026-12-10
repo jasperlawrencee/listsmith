@@ -13,7 +13,7 @@ use tauri::{AppHandle, Emitter, Manager, State};
 
 use deck_reveal::update::{HttpSource, UpdateSummary, update};
 use deck_reveal::{
-    Date, Deck, DeckDiff, DeckLibrary, DeckParser, DiffMode, LineError, ParseError, PokemonTcg,
+    Card, CardCategory, Date, Deck, DeckDiff, DeckLibrary, DeckParser, DiffMode, LineError, ParseError, PokemonTcg,
     PtcglParser, RuleIssue, STANDARD_2026, TcgRules,
 };
 
@@ -176,6 +176,47 @@ fn rules_info(card_data: State<'_, CardData>) -> RulesInfo {
     }
 }
 
+#[derive(Serialize)]
+struct Print {
+    set: String,
+    number: String,
+    set_name: Option<String>,
+    release: Option<String>,
+    mark: Option<String>,
+    rarity: Option<String>,
+    /// Regulation mark is legal in the current Standard format.
+    legal: bool,
+}
+
+/// Every printing that counts as this card (same name and text), newest set first.
+#[tauri::command]
+fn card_prints(card: Card, card_data: State<'_, CardData>) -> Vec<Print> {
+    let db = card_data.db();
+    let records: Vec<_> = match db.printing(&card.set_code, &card.collector_number) {
+        Some(record) => db.reprints(record).collect(),
+        // Unknown printing: Pokémon can't be matched without their text; others go by name.
+        None if card.category == CardCategory::Pokemon => Vec::new(),
+        None => db.named(&card.name).filter(|r| !r.is_pokemon()).collect(),
+    };
+    let mut prints: Vec<Print> = records
+        .into_iter()
+        .map(|r| {
+            let set = db.set(&r.set);
+            Print {
+                set: r.set.clone(),
+                number: r.number.clone(),
+                set_name: set.map(|s| s.name.clone()),
+                release: set.and_then(|s| s.release.clone()),
+                mark: r.mark.clone(),
+                rarity: r.rarity.clone(),
+                legal: r.mark_letter().is_some_and(|m| m >= STANDARD_2026.first_legal_mark),
+            }
+        })
+        .collect();
+    prints.sort_by(|a, b| b.release.cmp(&a.release));
+    prints
+}
+
 /// Downloads new cards (and missing regulation marks) and switches to the new data.
 /// Progress is sent to the window as "card-data-progress" events.
 #[tauri::command]
@@ -225,6 +266,7 @@ fn main() {
             delete_deck,
             library_dir,
             rules_info,
+            card_prints,
             update_card_data,
             reset_card_data,
         ])
