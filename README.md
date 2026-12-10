@@ -193,7 +193,7 @@ Saved decks and downloaded card data live in the app-data folder. On Windows tha
 - `decks\`: saved decks, one JSON file each. The folder is also shown at the bottom of the app's sidebar.
 - `card-data\cards.json`: Pokémon card data downloaded with **Check for new cards**.
 
-The `com.deckreveal.desktop` identifier is left over from the app's old name, Deck Reveal. It stays so existing saved decks and card data keep working.
+The `com.deckreveal.desktop` identifier is left over from the app's old name, Deck Reveal. It stays so existing saved decks and card data keep working. The Android and iOS builds have no such history, so they use `com.listsmith.mobile` (set in `src-tauri/tauri.android.conf.json` and `tauri.ios.conf.json`).
 
 ## Releasing
 

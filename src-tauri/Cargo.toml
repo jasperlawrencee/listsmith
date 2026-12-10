@@ -4,6 +4,12 @@ version.workspace = true
 edition.workspace = true
 description = "Listsmith: compare Pokémon TCG Live decklists"
 
+# Mobile builds load the app as a library; the `_lib` suffix avoids a name
+# clash with the desktop binary on Windows.
+[lib]
+name = "listsmith_app_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
