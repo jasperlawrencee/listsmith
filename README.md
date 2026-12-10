@@ -1,13 +1,70 @@
 # Listsmith
 
-Compare two Pokémon TCG Live or MTG Arena decklists and see exactly what to cut, add and keep. Pick the game from the dropdown beside the title. See [Magic: The Gathering](#magic-the-gathering).
+A desktop app for comparing two decklists from a trading card game. Paste a base deck and a variant, and Listsmith shows exactly what to cut, what to add and what stays. It also checks both decks against the current tournament rules.
 
-- **Functional mode** treats different printings of a card as the same card, so swapping to a full-art copy isn't reported as a change. Reprints are listed separately as *printing swaps*.
-- **Exact printing mode** compares set and collector number, which tells you which physical cards to pull from your binder.
-- Checks each deck for legality in the current **Standard format (2026–27)**. See [Deck rules](#deck-rules).
-- Saves decks to a local library and copies them back out in Pokémon TCG Live format.
+Listsmith supports the **Pokémon Trading Card Game** and **Magic: The Gathering**.
+
+## Features
+
+- **Side-by-side comparison** of two decks: cards to cut, cards to add, and what remains.
+- **Two comparison modes:**
+  - **Functional** treats different printings of a card as the same card, so swapping to a full-art copy isn't reported as a change. Reprint swaps are listed separately as *printing swaps*.
+  - **Exact printing** compares set and collector number, which tells you which physical cards to pull from your binder.
+- **Sideboards** (Magic) are compared separately from the main deck.
+- **Legality checks** against the current format, with every problem listed. See [Deck rules](#deck-rules).
+- **Deck library:** save decks locally and load them back into either side.
+- **Copy back out** in the game client's own format, ready to paste into Pokémon TCG Live or MTG Arena.
+- **Card previews** when you hover over a card.
+- **Works offline.** Card data is built into the app; only card images and card data updates need an internet connection.
+
+## Supported games
+
+| Game | Decklist format | Formats checked | Card data |
+|---|---|---|---|
+| Pokémon TCG | Pokémon TCG Live export | Standard (2026–27) | [TCGdex](https://tcgdex.dev) and [pokemontcg.io](https://pokemontcg.io), updatable in the app |
+| Magic: The Gathering | MTG Arena export (MTGO lists also work) | Standard, Pioneer | [Scryfall](https://scryfall.com), updated with each release |
+
+## Using Listsmith
+
+1. Choose the game from the dropdown beside the Listsmith title. For Magic, also choose **Standard** or **Pioneer**.
+2. Paste a decklist into **Base** and another into **Variant**, or use **Import .txt**. Each deck is checked as you type, and any line that can't be read is shown with its line number.
+3. Choose **Functional** or **Exact printing** in the top bar.
+4. Read the changes: **Cut**, **Add** and **Remaining**, plus printing swaps and the sideboard when there are any.
+5. Use **Save** to keep a deck in the library, or **Copy** to paste it back into the game.
+
+Each game keeps its own pair of draft decks, so switching games doesn't lose what you typed.
+
+### Decklist examples
+
+Pokémon TCG Live:
+
+```text
+Pokémon: 12
+3 Charizard ex OBF 125
+Trainer: 36
+4 Rare Candy SVI 191
+Energy: 12
+8 Basic {R} Energy SVE 2
+
+Total Cards: 60
+```
+
+MTG Arena:
+
+```text
+Deck
+4 Lightning Strike (M19) 152
+20 Mountain (FDN) 279
+
+Sideboard
+2 Negate (M20) 69
+```
+
+Magic lists can also leave out the set and number (`4 Lightning Strike`) or the section headers. Without headers, the sideboard starts after the first blank line, as MTGO writes it.
 
 ## Deck rules
+
+### Pokémon TCG
 
 Decks are checked against the Play! Pokémon TCG Tournament Handbook (revision of September 1, 2026) and the [2026 Standard rotation announcement](https://www.pokemon.com/us/pokemon-news/2026-pokemon-tcg-standard-format-rotation-announcement).
 
@@ -26,38 +83,7 @@ Decks are checked against the Play! Pokémon TCG Tournament Handbook (revision o
 
 The season (`STANDARD_2026`: first legal mark and ban list) is defined in [src/rules.rs](src/rules.rs). That's the one place to edit at the next rotation.
 
-### Card data
-
-Decklists don't include regulation marks or rarities, so the library ships with card data in [data/cards.json](data/cards.json). It covers every Sword & Shield, Scarlet & Violet and Mega Evolution card, about 8,800 printings, and comes from two sources:
-
-- [TCGdex](https://tcgdex.dev) provides every card, including attacks, which the reprint rule needs.
-- [pokemontcg.io](https://pokemontcg.io) fills gaps. TCGdex is often slow to add regulation marks for a new set; for example, it had none for Delta Reign. Any set with unmarked cards is completed from pokemontcg.io: regulation mark, stage, Trainer type and ACE SPEC. If pokemontcg.io is down (it often returns 502 errors), those sets keep their TCGdex data.
-
-#### Getting new sets
-
-**In the app:** click the card data badge in the top bar (for example, "Standard 2026–27 · card data 2026-12-02"), then **Check for new cards**.
-- Only new sets are downloaded, so an update usually takes 5–30 seconds.
-- Both decks are re-checked as soon as the download finishes.
-- The download is saved to `%APPDATA%\com.deckreveal.desktop\card-data\cards.json` and used from then on.
-- **Use built-in data** deletes the download and goes back to the data shipped with the app.
-- At startup, the app uses whichever of the two is newer.
-
-**For a release:** refresh the bundled data with:
-
-```sh
-npm run update-cards            # incremental: only what's new
-npm run update-cards -- --full  # re-download every card (a few minutes)
-```
-
-Then rebuild. The command and the in-app button share the same code (`src/update.rs`, enabled with the `update` feature).
-
-Neither source's own "legal in Standard" flags are used, because both are out of date. TCGdex lists the Mega Evolution set as not legal, and pokemontcg.io still lists Iono (PAL 185) as legal even though it rotated out in April 2026. Legality is worked out from each printing's regulation mark using the official rules instead.
-
-If a card from an expansion released this season still has no regulation mark in either source, it gets a "couldn't check" warning instead of being called illegal.
-
-## Magic: The Gathering
-
-Paste an MTG Arena export (`Deck` / `Sideboard` sections, lines like `4 Lightning Bolt (STA) 42`). Lists without headers, as MTGO writes them, also work: the sideboard starts after the first blank line. Main decks and sideboards are compared separately.
+### Magic: The Gathering
 
 Decks are checked against the chosen format, **Standard** or **Pioneer**:
 
@@ -65,57 +91,116 @@ Decks are checked against the chosen format, **Standard** or **Pioneer**:
 |---|---|
 | At least 60 cards in the main deck | Error |
 | At most 15 cards in the sideboard | Error |
-| At most 4 copies of a card name, main deck and sideboard together. Basic lands and cards that say otherwise (Relentless Rats, Seven Dwarves) are excepted | Error |
+| At most 4 copies of a card name, main deck and sideboard together. Basic lands and cards that say otherwise (Relentless Rats, Seven Dwarves) are excepted. | Error |
 | Card is legal in the format | Error |
 | Card isn't banned in the format | Error |
 | Card not in the card data, so it can't be checked | Warning |
 
-The card data, [data/mtg_cards.json](data/mtg_cards.json), is built from [Scryfall](https://scryfall.com)'s "Oracle cards" bulk file. Legality comes straight from Scryfall, which is kept up to date with rotations and bans. There is no in-app update for Magic yet; refresh it for a release with:
+In Magic, every printing of a card has the same rules text, so legality is checked by card name. Double-faced cards are found by their front face, as Arena lists them.
+
+## Card data
+
+Decklists don't say which format a card is legal in, so Listsmith ships with card data for each game.
+
+### Pokémon TCG
+
+[data/cards.json](data/cards.json) covers every Sword & Shield, Scarlet & Violet and Mega Evolution card, about 8,800 printings, and comes from two sources:
+
+- [TCGdex](https://tcgdex.dev) provides every card, including attacks, which the reprint rule needs.
+- [pokemontcg.io](https://pokemontcg.io) fills gaps. TCGdex is often slow to add regulation marks for a new set; for example, it had none for Delta Reign. Any set with unmarked cards is completed from pokemontcg.io: regulation mark, stage, Trainer type and ACE SPEC. If pokemontcg.io is down (it often returns 502 errors), those sets keep their TCGdex data.
+
+Neither source's own "legal in Standard" flags are used, because both are out of date. TCGdex lists the Mega Evolution set as not legal, and pokemontcg.io still lists Iono (PAL 185) as legal even though it rotated out in April 2026. Legality is worked out from each printing's regulation mark using the official rules instead. If a card from an expansion released this season still has no regulation mark in either source, it gets a "couldn't check" warning instead of being called illegal.
+
+**Updating in the app:** click the card data badge in the top bar (for example, "Standard 2026–27 · card data 2026-12-02"), then **Check for new cards**.
+
+- Only new sets are downloaded, so an update usually takes 5–30 seconds.
+- Both decks are re-checked as soon as the download finishes.
+- The download is saved in the app-data folder (see [Where data is stored](#where-data-is-stored)) and used from then on.
+- **Use built-in data** deletes the download and goes back to the data shipped with the app.
+- At startup, the app uses whichever of the two is newer.
+
+**Updating for a release:**
+
+```sh
+npm run update-cards            # incremental: only what's new
+npm run update-cards -- --full  # re-download every card (a few minutes)
+```
+
+The command and the in-app button share the same code (`src/update.rs`, enabled with the `update` feature).
+
+### Magic: The Gathering
+
+[data/mtg_cards.json](data/mtg_cards.json) holds about 35,000 cards, one entry per card rather than per printing. It's built from [Scryfall](https://scryfall.com)'s "Oracle cards" bulk file, and legality and bans come straight from Scryfall, which tracks rotations and ban announcements.
+
+There's no in-app update for Magic yet. Refresh the data before each release:
 
 ```sh
 npm run update-mtg-cards
 ```
 
-## Project layout
+## Development
 
-| Path | What it is |
-|---|---|
-| `src/` | The `listsmith` library: cards, decks, parser, rules, card data, diff, export, storage, and the card data updater (`update.rs`, `update` feature) |
-| `src/main.rs` | Terminal demo of the library (`cargo run`) |
-| `src/bin/update-cards.rs` | Refreshes `data/cards.json` (`npm run update-cards`) |
-| `data/cards.json` | Bundled card data (regulation marks, rarities, stages) |
-| `tests/` | End-to-end tests and sample 60-card decklists |
-| `src-tauri/` | Desktop app (Tauri): thin command layer over the library |
-| `ui/` | Desktop app front end: plain HTML, CSS and JavaScript |
-
-## Requirements
+### Requirements
 
 - Rust (stable)
 - Node.js and npm (only needed for the Tauri CLI)
-- Windows: WebView2 (preinstalled on Windows 10/11)
+- Windows: WebView2 (preinstalled on Windows 10 and 11)
 
-## Commands
+### Commands
 
 ```sh
-npm install          # once: installs the Tauri CLI
+npm install              # once: installs the Tauri CLI
 
-npm run dev          # run the desktop app
-npm run build        # build an installer (in target/release/bundle/)
-npm run update-cards # refresh the bundled card data (TCGdex + pokemontcg.io)
+npm run dev              # run the desktop app
+npm run build            # build installers (in target/release/bundle/)
+npm run update-cards     # refresh the Pokémon card data (TCGdex + pokemontcg.io)
+npm run update-mtg-cards # refresh the Magic card data (Scryfall)
 
-cargo test --workspace --features listsmith/update   # all tests, including the updater
-cargo run                # terminal demo
+cargo test --workspace --features listsmith/update   # all tests, including the updaters
+cargo run                                            # terminal demo of the library
 ```
 
 Running the app with plain `cargo run -p listsmith_app` leaves the UI blank, because the front-end files are only built into the app by the Tauri CLI. If you need to run it through cargo, add `--features tauri/custom-protocol`.
 
-Saved decks are stored as JSON in the app-data folder. On Windows that's `%APPDATA%\com.deckreveal.desktop\decks`. The folder is also shown at the bottom of the app's sidebar. The `com.deckreveal.desktop` identifier is left over from the app's old name, Deck Reveal; it stays so existing saved decks and card data keep working.
+### Project layout
+
+| Path | What it is |
+|---|---|
+| `src/` | The `listsmith` library. All deck logic lives here, so any front end can reuse it. |
+| `src/game.rs` | The `Game` trait: what each supported game provides (parser, exporter, rules) |
+| `src/card.rs`, `src/deck.rs` | Cards, decks and sideboards |
+| `src/diff.rs` | Deck comparison, in both modes |
+| `src/parser.rs`, `src/export.rs` | Pokémon TCG Live decklists in and out |
+| `src/rules.rs`, `src/carddb.rs` | Pokémon deck rules and card data |
+| `src/mtg.rs`, `src/mtgdb.rs` | Magic: Arena decklists, deck rules and card data |
+| `src/storage.rs` | The saved-deck library (JSON files) |
+| `src/update.rs` | Pokémon card data updater (`update` feature) |
+| `src/main.rs` | Terminal demo of the library (`cargo run`) |
+| `src/bin/` | Card data refresh tools: `update-cards` (Pokémon) and `update-mtg-cards` (Magic) |
+| `data/` | Bundled card data: `cards.json` (Pokémon) and `mtg_cards.json` (Magic) |
+| `tests/` | End-to-end tests and sample 60-card decklists |
+| `src-tauri/` | Desktop app (Tauri): a thin command layer over the library |
+| `ui/` | Desktop app front end: plain HTML, CSS and JavaScript |
+
+### Adding another game
+
+Implement the `Game` trait in `src/game.rs` (parse and export the game's decklist format, plus `TcgRules` for its deck rules), add a variant to `GameId`, and handle it in `with_game` in `src-tauri/src/main.rs`. `src/mtg.rs` is a complete example.
+
+### Where data is stored
+
+Saved decks and downloaded card data live in the app-data folder. On Windows that's `%APPDATA%\com.deckreveal.desktop\`:
+
+- `decks\`: saved decks, one JSON file each. The folder is also shown at the bottom of the app's sidebar.
+- `card-data\cards.json`: Pokémon card data downloaded with **Check for new cards**.
+
+The `com.deckreveal.desktop` identifier is left over from the app's old name, Deck Reveal. It stays so existing saved decks and card data keep working.
 
 ## Releasing
 
-1. Bump `version` under `[workspace.package]` in the root `Cargo.toml`. It's the only place the version lives: both crates, the installers and the version shown in the app all read it.
-2. Run `npm run build`.
-3. The installers are written to `target/release/bundle/`:
+1. Refresh the card data: `npm run update-cards` and `npm run update-mtg-cards`.
+2. Bump `version` under `[workspace.package]` in the root `Cargo.toml`. It's the only place the version lives: both crates, the installers and the version shown in the app all read it.
+3. Run `npm run build`.
+4. The installers are written to `target/release/bundle/`:
    - `nsis/Listsmith_<version>_x64-setup.exe` installs for the current user and doesn't need admin rights. This is the one to share.
    - `msi/Listsmith_<version>_x64_en-US.msi` is for managed or company installs.
 
