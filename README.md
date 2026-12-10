@@ -120,3 +120,13 @@ Saved decks are stored as JSON in the app-data folder. On Windows that's `%APPDA
    - `msi/Listsmith_<version>_x64_en-US.msi` is for managed or company installs.
 
 The installers aren't code-signed, so Windows SmartScreen will show "Windows protected your PC" the first time someone runs one. Users can click **More info → Run anyway**. To get rid of the warning you need a code-signing certificate, configured under `bundle.windows` in `src-tauri/tauri.conf.json`.
+
+## License and disclaimer
+
+Listsmith's code is released under the [MIT License](LICENSE). The license covers the code only, not the card data or card images it uses.
+
+Listsmith is unofficial fan software. It is not affiliated with, endorsed, sponsored or specifically approved by The Pokémon Company, Nintendo, Creatures, GAME FREAK or Wizards of the Coast. Pokémon and its card names are trademarks of their respective owners. Magic: The Gathering and its card names are trademarks of Wizards of the Coast LLC.
+
+Portions of the materials used are property of Wizards of the Coast. ©Wizards of the Coast LLC. Listsmith uses them under Wizards' [Fan Content Policy](https://company.wizards.com/en/legal/fancontentpolicy) and is free to use.
+
+Card data comes from [TCGdex](https://tcgdex.dev), [pokemontcg.io](https://pokemontcg.io) and [Scryfall](https://scryfall.com). Card images are loaded from Limitless TCG and Scryfall when you hover over a card; they aren't included in this repository.
