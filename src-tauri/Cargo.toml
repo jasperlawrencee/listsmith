@@ -17,3 +17,4 @@ tauri-build = { version = "2", features = [] }
 listsmith = { path = "..", features = ["update"] }
 tauri = { version = "2", features = [] }
 serde = { version = "1.0", features = ["derive"] }
+tauri-plugin-clipboard-manager = "2"

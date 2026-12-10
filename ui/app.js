@@ -296,7 +296,7 @@ async function copyDeck(side) {
   if (!deck) return;
   try {
     const text = await invoke("export_deck", { deck });
-    await navigator.clipboard.writeText(text);
+    await invoke("plugin:clipboard-manager|write_text", { text });
     toast(`Copied — paste it into ${GAMES[deck.game].client}`);
   } catch (err) {
     toast(`Couldn't copy: ${err}`, true);

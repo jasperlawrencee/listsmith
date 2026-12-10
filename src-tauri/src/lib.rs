@@ -267,6 +267,8 @@ fn reset_card_data(card_data: State<'_, CardData>) -> Result<(), String> {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        // The web clipboard API is refused in Android and iOS web views, so copy through the OS instead.
+        .plugin(tauri_plugin_clipboard_manager::init())
         .setup(|app| {
             // Saved decks and downloaded card data live in the OS app-data folder,
             // e.g. %APPDATA%\com.deckreveal.desktop on Windows, or the app's sandbox on mobile.
