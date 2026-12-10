@@ -6,6 +6,20 @@ const { invoke } = window.__TAURI__.core;
 
 // Old name kept on purpose (app was "Deck Reveal"): renaming it would drop users' saved drafts.
 const DRAFT_KEY = "deck-reveal:draft";
+// What changes in the UI per game. Keys match the Rust `GameId`.
+const GAMES = {
+  Pokemon: {
+    client: "Pokémon TCG Live",
+    copyLabel: "Copy as PTCGL",
+    placeholder: "Paste a Pokémon TCG Live export…\n\nPokémon: 12\n3 Charizard ex OBF 125\n…",
+  },
+  Magic: {
+    client: "MTG Arena",
+    copyLabel: "Copy for Arena",
+    placeholder: "Paste an MTG Arena export…\n\nDeck\n4 Lightning Bolt (STA) 42\n…\n\nSideboard\n2 Negate (M20) 69",
+  },
+};
+
 const SIDES = {
   base:    { label: "Base",    defaultName: "Base deck" },
   variant: { label: "Variant", defaultName: "Variant deck" },
@@ -13,7 +27,8 @@ const SIDES = {
 
 const state = {
   mode: "Functional",
-  library: [],                       // [{ name, total_cards }]
+  game: "Pokemon",
+  library: [],                       // every saved deck, all games: [{ name, game, total_cards }]
   panels: {},                        // side -> { root, name, text, status, ... }
   reports: { base: null, variant: null },
 };
@@ -84,26 +99,38 @@ const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 // ---------- drafts (keep what the user typed between sessions) ----------
 
+// Each game keeps its own two decks, so switching games never loses typing.
 function loadDraft() {
+  let draft;
   try {
-    return JSON.parse(localStorage.getItem(DRAFT_KEY)) || {};
+    draft = JSON.parse(localStorage.getItem(DRAFT_KEY)) || {};
   } catch {
-    return {};
+    draft = {};
   }
+  // Drafts from before multi-game support hold one Pokémon pair at the top level.
+  draft.decks ??= { Pokemon: { base: draft.base, variant: draft.variant } };
+  delete draft.base;
+  delete draft.variant;
+  return draft;
 }
 
-const saveDraft = debounce(() => {
-  const draft = { mode: state.mode };
+function writeDraft() {
+  const draft = loadDraft();
+  draft.mode = state.mode;
+  draft.game = state.game;
+  draft.decks[state.game] = {};
   for (const side of Object.keys(SIDES)) {
     const p = state.panels[side];
-    draft[side] = { name: p.name.value, text: p.text.value };
+    draft.decks[state.game][side] = { name: p.name.value, text: p.text.value };
   }
   localStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
-}, 300);
+}
+
+const saveDraft = debounce(writeDraft, 300);
 
 // ---------- deck panels ----------
 
-function buildPanels(draft) {
+function buildPanels() {
   const container = $(".decks");
   const template = $("#deck-panel");
 
@@ -124,8 +151,6 @@ function buildPanels(draft) {
     state.panels[side] = panel;
 
     $(".role", root).textContent = info.label;
-    panel.name.value = draft[side]?.name || info.defaultName;
-    panel.text.value = draft[side]?.text || "";
 
     const reanalyze = debounce(() => analyze(side), 200);
     panel.text.addEventListener("input", () => { reanalyze(); saveDraft(); });
@@ -146,6 +171,36 @@ function buildPanels(draft) {
   }
 }
 
+/** Puts `game`'s saved draft decks and labels into both panels. */
+function fillPanels(game) {
+  const decks = loadDraft().decks[game] || {};
+  for (const [side, info] of Object.entries(SIDES)) {
+    const p = state.panels[side];
+    p.name.value = decks[side]?.name || info.defaultName;
+    p.text.value = decks[side]?.text || "";
+    p.text.placeholder = GAMES[game].placeholder;
+    p.copy.textContent = GAMES[game].copyLabel;
+  }
+}
+
+async function setGame(game) {
+  writeDraft(); // keep the current game's decks before swapping them out
+  state.game = game;
+  fillPanels(game);
+  writeDraft();
+  await refreshForGame();
+}
+
+/** Re-reads everything that depends on the chosen game. */
+async function refreshForGame() {
+  $("#game").value = state.game;
+  // Card data and updates are Pokémon-only for now.
+  $(".data-menu").hidden = state.game !== "Pokemon";
+  await refreshRulesInfo();
+  refreshLibrary();
+  await Promise.all(Object.keys(SIDES).map(analyze));
+}
+
 function deckName(side) {
   return state.panels[side].name.value.trim() || SIDES[side].defaultName;
 }
@@ -162,7 +217,7 @@ async function analyze(side) {
   }
 
   try {
-    state.reports[side] = await invoke("analyze_deck", { text, name: deckName(side) });
+    state.reports[side] = await invoke("analyze_deck", { text, name: deckName(side), game: state.game });
   } catch (err) {
     state.reports[side] = { deck: null, line_errors: [], error: String(err), validation: [], total_cards: 0 };
   }
@@ -234,9 +289,9 @@ async function copyDeck(side) {
   const deck = state.reports[side]?.deck;
   if (!deck) return;
   try {
-    const text = await invoke("export_ptcgl", { deck });
+    const text = await invoke("export_deck", { deck });
     await navigator.clipboard.writeText(text);
-    toast("Copied — paste it into Pokémon TCG Live");
+    toast(`Copied — paste it into ${GAMES[deck.game].client}`);
   } catch (err) {
     toast(`Couldn't copy: ${err}`, true);
   }
@@ -322,6 +377,8 @@ function cardImage(set, number, size = "SM") {
 
 /** Makes `node` show the card's image on hover and its prints on click/Enter. */
 function cardHover(node, card) {
+  // shortcut: images and prints come from Pokémon sources only; add Scryfall for Magic with its card data.
+  if (state.game !== "Pokemon") return node;
   const preview = $("#card-preview");
   preview.onerror = () => (preview.hidden = true);
   let timer;
@@ -479,9 +536,10 @@ async function refreshLibrary() {
     return;
   }
   state.library = view.decks;
+  const decks = view.decks.filter((d) => d.game === state.game);
 
   $("#library-list").replaceChildren(
-    ...view.decks.map((deck) => {
+    ...decks.map((deck) => {
       const del = el("button", { type: "button", class: "btn ghost mini danger", title: "Delete this saved deck" }, "Delete");
       del.addEventListener("click", () =>
         armOrRun(del, "Delete?", async () => {
@@ -504,7 +562,7 @@ async function refreshLibrary() {
     }),
   );
 
-  $("#library-empty").hidden = view.decks.length > 0;
+  $("#library-empty").hidden = decks.length > 0;
   const broken = $("#library-broken");
   broken.hidden = view.broken.length === 0;
   broken.textContent = view.broken.length
@@ -530,7 +588,7 @@ async function loadInto(side, name) {
 async function refreshRulesInfo() {
   let info;
   try {
-    info = await invoke("rules_info");
+    info = await invoke("rules_info", { game: state.game });
   } catch {
     return; // statuses fall back to "Standard"
   }
@@ -657,10 +715,12 @@ function setupDataPanel() {
 async function init() {
   setupDataPanel();
   setupCardDialog();
-  await refreshRulesInfo();
 
   const draft = loadDraft();
-  buildPanels(draft);
+  state.game = draft.game in GAMES ? draft.game : "Pokemon";
+  buildPanels();
+  fillPanels(state.game);
+  $("#game").addEventListener("change", (e) => setGame(e.target.value));
 
   for (const btn of document.querySelectorAll(".mode-btn")) {
     btn.addEventListener("click", () => setMode(btn.dataset.mode));
@@ -669,9 +729,8 @@ async function init() {
 
   invoke("library_dir").then((dir) => ($("#library-dir").textContent = dir)).catch(() => {});
   window.__TAURI__.app.getVersion().then((v) => ($("#app-version").textContent = `Listsmith v${v}`)).catch(() => {});
-  refreshLibrary();
 
-  await Promise.all(Object.keys(SIDES).map(analyze));
+  await refreshForGame();
 }
 
 init();

@@ -12,6 +12,7 @@ pub enum GameId {
     /// Decks saved before multi-game support have no `game` field and load as this.
     #[default]
     Pokemon,
+    Magic,
 }
 
 /// Everything one game plugs into the app: reading and writing its decklist

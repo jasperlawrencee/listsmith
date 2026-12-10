@@ -13,8 +13,8 @@ use tauri::{AppHandle, Emitter, Manager, State};
 
 use listsmith::update::{HttpSource, UpdateSummary, update};
 use listsmith::{
-    Card, CardCategory, Date, Deck, DeckDiff, DeckLibrary, DiffMode, Game, LineError, ParseError, PokemonTcg,
-    RuleIssue, STANDARD_2026, TcgRules,
+    Card, CardCategory, Date, Deck, DeckDiff, DeckLibrary, DiffMode, Game, GameId, LineError, MagicRules, ParseError,
+    PokemonTcg, RuleIssue, STANDARD_2026,
 };
 
 use card_data::CardData;
@@ -36,6 +36,7 @@ struct DeckReport {
 #[derive(Serialize)]
 struct SavedDeck {
     name: String,
+    game: GameId,
     total_cards: u32,
 }
 
@@ -49,7 +50,7 @@ struct LibraryView {
 #[derive(Serialize)]
 struct LoadedDeck {
     name: String,
-    /// The deck as PTCGL text, ready to drop into the editor.
+    /// The deck as its game's decklist text, ready to drop into the editor.
     text: String,
 }
 
@@ -58,10 +59,20 @@ fn msg(err: impl std::fmt::Display) -> String {
     err.to_string()
 }
 
+/// Runs `f` with the parser, exporter and rules of `game`.
+fn with_game<R>(game: GameId, card_data: &CardData, f: impl FnOnce(&dyn Game) -> R) -> R {
+    match game {
+        GameId::Pokemon => f(&PokemonTcg::new(&card_data.db(), &STANDARD_2026, Date::today())),
+        GameId::Magic => f(&MagicRules),
+    }
+}
+
 #[tauri::command]
-fn analyze_deck(text: &str, name: &str, card_data: State<'_, CardData>) -> DeckReport {
-    let db = card_data.db();
-    let game = PokemonTcg::new(&db, &STANDARD_2026, Date::today());
+fn analyze_deck(text: &str, name: &str, game: GameId, card_data: State<'_, CardData>) -> DeckReport {
+    with_game(game, &card_data, |game| analyze(game, text, name))
+}
+
+fn analyze(game: &dyn Game, text: &str, name: &str) -> DeckReport {
     match game.parse(text, name) {
         Ok(deck) => {
             let validation = game.validate_deck(&deck);
@@ -96,8 +107,8 @@ fn compare_decks(base: Deck, variant: Deck, mode: DiffMode) -> DeckDiff {
 }
 
 #[tauri::command]
-fn export_ptcgl(deck: Deck) -> String {
-    deck.export_ptcgl()
+fn export_deck(deck: Deck, card_data: State<'_, CardData>) -> String {
+    with_game(deck.game, &card_data, |game| game.export(&deck))
 }
 
 #[tauri::command]
@@ -107,7 +118,7 @@ fn list_decks(library: State<'_, DeckLibrary>) -> Result<LibraryView, String> {
         decks: listing
             .decks
             .into_iter()
-            .map(|e| SavedDeck { total_cards: e.deck.total_cards(), name: e.deck.name })
+            .map(|e| SavedDeck { total_cards: e.deck.total_cards(), game: e.deck.game, name: e.deck.name })
             .collect(),
         broken: listing
             .broken
@@ -123,9 +134,10 @@ fn save_deck(deck: Deck, library: State<'_, DeckLibrary>) -> Result<(), String> 
 }
 
 #[tauri::command]
-fn load_deck(name: &str, library: State<'_, DeckLibrary>) -> Result<LoadedDeck, String> {
+fn load_deck(name: &str, library: State<'_, DeckLibrary>, card_data: State<'_, CardData>) -> Result<LoadedDeck, String> {
     let deck = library.load(name).map_err(msg)?;
-    Ok(LoadedDeck { text: deck.export_ptcgl(), name: deck.name })
+    let text = with_game(deck.game, &card_data, |game| game.export(&deck));
+    Ok(LoadedDeck { text, name: deck.name })
 }
 
 #[tauri::command]
@@ -158,12 +170,12 @@ struct RulesInfo {
 }
 
 /// Which format decks are checked against, and how fresh the card data is.
+/// The card data fields describe the Pokémon card data (Magic has none yet).
 #[tauri::command]
-fn rules_info(card_data: State<'_, CardData>) -> RulesInfo {
+fn rules_info(game: GameId, card_data: State<'_, CardData>) -> RulesInfo {
     let db = card_data.db();
-    let rules = PokemonTcg::new(&db, &STANDARD_2026, Date::today());
     RulesInfo {
-        format: rules.format_name().to_string(),
+        format: with_game(game, &card_data, |game| game.format_name().to_string()),
         card_data_date: db.generated.clone(),
         card_data_source: db.source.clone(),
         card_count: db.len(),
@@ -260,7 +272,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             analyze_deck,
             compare_decks,
-            export_ptcgl,
+            export_deck,
             list_decks,
             save_deck,
             load_deck,
