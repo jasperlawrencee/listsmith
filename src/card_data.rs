@@ -6,8 +6,8 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, RwLock};
 
-use listsmith::CardDatabase;
-use listsmith::carddb::BUNDLED_JSON;
+use crate::CardDatabase;
+use crate::carddb::BUNDLED_JSON;
 
 pub struct CardData {
     current: RwLock<Current>,

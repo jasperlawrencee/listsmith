@@ -2,7 +2,45 @@
 // this file only collects input, calls the Tauri commands and renders results.
 "use strict";
 
-const { invoke } = window.__TAURI__.core;
+// In the desktop/mobile app, commands go to Tauri. In a browser they go to
+// the self-hosted server (`server/`), which answers the same commands over HTTP.
+const TAURI = window.__TAURI__;
+const invoke = TAURI ? TAURI.core.invoke : async (command, args = {}) => {
+  if (command === "plugin:clipboard-manager|write_text") return copyText(args.text);
+  const res = await fetch(`api/${command}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(args),
+  });
+  const body = await res.json();
+  if (!res.ok) throw body;
+  return body;
+};
+
+// navigator.clipboard only exists on https or localhost; plain-http LAN hosts need the old way.
+async function copyText(text) {
+  if (navigator.clipboard) return navigator.clipboard.writeText(text);
+  const area = Object.assign(document.createElement("textarea"), { value: text });
+  document.body.append(area);
+  area.select();
+  const ok = document.execCommand("copy");
+  area.remove();
+  if (!ok) throw "the browser blocked it";
+}
+
+// Calls `onProgress` with card data update progress until the returned function is called.
+async function watchUpdateProgress(onProgress) {
+  if (TAURI) return TAURI.event.listen("card-data-progress", ({ payload }) => onProgress(payload));
+  let stopped = false;
+  const timer = setInterval(async () => {
+    const p = await invoke("update_progress").catch(() => null);
+    if (p && !stopped) onProgress(p);
+  }, 500);
+  return () => {
+    stopped = true;
+    clearInterval(timer);
+  };
+}
 
 // Old name kept on purpose (app was "Deck Reveal"): renaming it would drop users' saved drafts.
 const DRAFT_KEY = "deck-reveal:draft";
@@ -296,7 +334,7 @@ async function copyDeck(side) {
   if (!deck) return;
   try {
     const text = await invoke("export_deck", { deck });
-    await navigator.clipboard.writeText(text);
+    await invoke("plugin:clipboard-manager|write_text", { text });
     toast(`Copied — paste it into ${GAMES[deck.game].client}`);
   } catch (err) {
     toast(`Couldn't copy: ${err}`, true);
@@ -668,7 +706,7 @@ async function updateCardData() {
   button.textContent = "Checking…";
   showProgress(3, "Connecting…");
 
-  const unlisten = await window.__TAURI__.event.listen("card-data-progress", ({ payload: p }) => {
+  const unlisten = await watchUpdateProgress((p) => {
     if (p.stage === "ListingSets") showProgress(6, "Looking for new sets…");
     else if (p.stage === "FetchingCards") {
       if (p.total === 0) showProgress(85, "No new cards to download.");
@@ -747,7 +785,7 @@ async function init() {
   setMode(draft.mode === "ExactPrinting" ? "ExactPrinting" : "Functional");
 
   invoke("library_dir").then((dir) => ($("#library-dir").textContent = dir)).catch(() => {});
-  window.__TAURI__.app.getVersion().then((v) => ($("#app-version").textContent = `Listsmith v${v}`)).catch(() => {});
+  (TAURI ? TAURI.app.getVersion() : invoke("app_version")).then((v) => ($("#app-version").textContent = `Listsmith v${v}`)).catch(() => {});
 
   await refreshForGame();
 }

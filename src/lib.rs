@@ -1,9 +1,12 @@
 //! Core library for Listsmith: card models, deck rules and deck comparison.
 //!
 //! All TCG logic lives here so any front end (the CLI in `main.rs`, the
-//! Tauri desktop app in `src-tauri/`) can reuse it without changes.
+//! Tauri desktop app in `src-tauri/`, the self-hosted server in `server/`) can
+//! reuse it without changes.
 
+pub mod app;
 pub mod card;
+pub mod card_data;
 pub mod carddb;
 pub mod date;
 pub mod deck;
@@ -19,6 +22,7 @@ pub mod storage;
 pub mod update;
 
 pub use card::{Card, CardCategory};
+pub use card_data::CardData;
 pub use carddb::{CardDatabase, CardRecord};
 pub use date::Date;
 pub use deck::Deck;

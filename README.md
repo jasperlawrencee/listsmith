@@ -62,6 +62,47 @@ Sideboard
 
 Magic lists can also leave out the set and number (`4 Lightning Strike`) or the section headers. Without headers, the sideboard starts after the first blank line, as MTGO writes it.
 
+## Self-hosting in a browser
+
+Listsmith can also run as a small server, so any browser can use it, including on a phone. It runs on your own machine: a PC, a home server or a VPS. Everything works as in the desktop app. Saved decks and downloaded card data stay on the machine running the server, and every device using it sees the same saved decks.
+
+```sh
+cargo run --release -p listsmith-server                      # http://127.0.0.1:8080, this machine only
+cargo run --release -p listsmith-server -- --host 0.0.0.0    # also reachable from other devices on your network
+```
+
+| Option | Default | What it does |
+|---|---|---|
+| `--host` | `127.0.0.1` | Address to listen on. `0.0.0.0` lets other devices connect. |
+| `--port` | `8080` | Port to listen on. |
+| `--data` | your user's app-data folder (see below) | Where saved decks and downloaded card data go. |
+
+The built program (`target/release/listsmith-server`) is a single file with the UI built in, so you can copy it anywhere and run it.
+
+> **There is no login.** Anyone who can reach the server can save, load and delete decks and start card data downloads. Only use `--host 0.0.0.0` on networks you trust, and don't expose it to the internet without a reverse proxy that requires a password.
+
+**Copy** uses the browser's clipboard. Over plain `http://` to another device's address, some browsers (Safari especially) may refuse. Use `localhost`, or put the server behind HTTPS.
+
+### Using it from anywhere with Tailscale
+
+[Tailscale](https://tailscale.com) (free for personal use) puts your devices on a private network. This is the recommended way to reach Listsmith away from home: there's no port forwarding, only your own devices can connect, and you get HTTPS, so **Copy** works on phones too.
+
+1. Install Tailscale on the machine running Listsmith and on each phone or computer you'll use it from. Sign in with the same account on each.
+2. Start Listsmith as usual. Leave `--host` at its default (`127.0.0.1`), because Tailscale does the sharing:
+   ```sh
+   listsmith-server
+   ```
+3. On the same machine, share it with your tailnet:
+   ```sh
+   tailscale serve --bg 8080
+   ```
+   The first time, Tailscale may ask you to turn on HTTPS for your tailnet. Follow the link it prints.
+4. Open the address it shows, like `https://my-pc.tailnet-name.ts.net`, on any of your devices.
+
+`tailscale serve status` shows what's shared, and `tailscale serve --https=443 off` stops sharing. Don't use `tailscale funnel`: that makes it public on the internet, and Listsmith has no login.
+
+Don't port-forward Listsmith on your router either. That puts it on the open internet with no login.
+
 ## Deck rules
 
 ### Pokémon TCG
@@ -167,6 +208,7 @@ Running the app with plain `cargo run -p listsmith_app` leaves the UI blank, bec
 | Path | What it is |
 |---|---|
 | `src/` | The `listsmith` library. All deck logic lives here, so any front end can reuse it. |
+| `src/app.rs`, `src/card_data.rs` | The UI's commands and current card data, shared by the desktop app and the server |
 | `src/game.rs` | The `Game` trait: what each supported game provides (parser, exporter, rules) |
 | `src/card.rs`, `src/deck.rs` | Cards, decks and sideboards |
 | `src/diff.rs` | Deck comparison, in both modes |
@@ -179,12 +221,13 @@ Running the app with plain `cargo run -p listsmith_app` leaves the UI blank, bec
 | `src/bin/` | Card data refresh tools: `update-cards` (Pokémon) and `update-mtg-cards` (Magic) |
 | `data/` | Bundled card data: `cards.json` (Pokémon) and `mtg_cards.json` (Magic) |
 | `tests/` | End-to-end tests and sample 60-card decklists |
-| `src-tauri/` | Desktop app (Tauri): a thin command layer over the library |
-| `ui/` | Desktop app front end: plain HTML, CSS and JavaScript |
+| `src-tauri/` | Desktop app (Tauri): exposes `src/app.rs` to the UI |
+| `server/` | Self-hosted server: serves the UI and `src/app.rs` over HTTP |
+| `ui/` | Front end for both: plain HTML, CSS and JavaScript |
 
 ### Adding another game
 
-Implement the `Game` trait in `src/game.rs` (parse and export the game's decklist format, plus `TcgRules` for its deck rules), add a variant to `GameId`, and handle it in `with_game` in `src-tauri/src/main.rs`. `src/mtg.rs` is a complete example.
+Implement the `Game` trait in `src/game.rs` (parse and export the game's decklist format, plus `TcgRules` for its deck rules), add a variant to `GameId`, and handle it in `with_game` in `src/app.rs`. `src/mtg.rs` is a complete example.
 
 ### Where data is stored
 
@@ -193,7 +236,17 @@ Saved decks and downloaded card data live in the app-data folder. On Windows tha
 - `decks\`: saved decks, one JSON file each. The folder is also shown at the bottom of the app's sidebar.
 - `card-data\cards.json`: Pokémon card data downloaded with **Check for new cards**.
 
-The `com.deckreveal.desktop` identifier is left over from the app's old name, Deck Reveal. It stays so existing saved decks and card data keep working.
+The self-hosted server keeps the same `decks/` and `card-data/` folders in its own per-user folder, whichever folder it's started from. It prints the folder when it starts:
+
+| OS | Server data folder |
+|---|---|
+| Linux | `~/.local/share/listsmith-server/` (or `$XDG_DATA_HOME/listsmith-server/`) |
+| macOS | `~/Library/Application Support/listsmith-server/` |
+| Windows | `%APPDATA%\listsmith-server\` |
+
+Use `--data DIR` to put it somewhere else. Decks saved from any browser end up here, on the machine running the server.
+
+The `com.deckreveal.desktop` identifier is left over from the app's old name, Deck Reveal. It stays so existing saved decks and card data keep working. The Android and iOS builds have no such history, so they use `com.listsmith.mobile` (set in `src-tauri/tauri.android.conf.json` and `tauri.ios.conf.json`).
 
 ## Releasing
 
