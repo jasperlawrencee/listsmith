@@ -1,0 +1,11 @@
+[package]
+name = "listsmith-server"
+version.workspace = true
+edition.workspace = true
+description = "Listsmith in the browser: a self-hosted server for the Listsmith UI"
+
+[dependencies]
+listsmith = { path = "..", features = ["update"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+tiny_http = "0.12.0"

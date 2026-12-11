@@ -30,7 +30,7 @@ path = "src/bin/update-mtg-cards.rs"
 required-features = ["update"]
 
 [workspace]
-members = ["src-tauri"]
+members = ["src-tauri", "server"]
 
 # The app version lives here, once. Both crates and the installer use it
 # (tauri.conf.json has no "version", so Tauri reads it from src-tauri/Cargo.toml).
